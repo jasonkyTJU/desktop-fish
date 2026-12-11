@@ -460,9 +460,14 @@ export class AquariumSimulation {
       const edge = Math.max(1.4, this.world.width * 0.1);
       const nearRight = fish.position.x > this.world.width - edge;
       const nearLeft = fish.position.x < edge;
-      if (nearRight || nearLeft) {
-        fish.heading = nearRight ? Math.PI : 0;
-        this.chooseWanderTarget(fish);
+      if (nearRight && fish.heading > -Math.PI / 2 && fish.heading < Math.PI / 2) {
+        fish.heading = Math.PI;
+        fish.wanderTarget = { x: this.world.width * 0.12, y: fish.position.y, z: fish.position.z };
+        fish.wanderTimer = 8;
+      } else if (nearLeft && (fish.heading < -Math.PI / 2 || fish.heading > Math.PI / 2)) {
+        fish.heading = 0;
+        fish.wanderTarget = { x: this.world.width * 0.88, y: fish.position.y, z: fish.position.z };
+        fish.wanderTimer = 8;
       } else if (fish.wanderTimer <= 0 || distance(fish.position, fish.wanderTarget) < Math.max(0.45, this.world.width * 0.025)) {
         this.chooseWanderTarget(fish);
       }
@@ -491,14 +496,16 @@ export class AquariumSimulation {
     desired.z += separation.z;
 
     const desiredLength = Math.hypot(desired.x, desired.y, desired.z);
-    const targetVelocity = desiredLength > 1e-6
-      ? { x: desired.x / desiredLength * desiredSpeed, y: desired.y / desiredLength * desiredSpeed, z: desired.z / desiredLength * desiredSpeed }
+    const targetDirection = desiredLength > 1e-6
+      ? { x: desired.x / desiredLength, y: desired.y / desiredLength, z: desired.z / desiredLength }
       : { x: 0, y: 0, z: 0 };
+    const targetVelocity = { x: targetDirection.x * desiredSpeed, y: targetDirection.y * desiredSpeed, z: targetDirection.z * desiredSpeed };
     const change = {
       x: targetVelocity.x - fish.velocity.x,
       y: targetVelocity.y - fish.velocity.y,
       z: targetVelocity.z - fish.velocity.z,
     };
+    fish.heading = Math.atan2(targetDirection.z, targetDirection.x);
     const changeLength = Math.hypot(change.x, change.y, change.z);
     const maxChange = species.acceleration * this.unitScale * dt;
     const factor = changeLength > maxChange && changeLength > 0 ? maxChange / changeLength : 1;
