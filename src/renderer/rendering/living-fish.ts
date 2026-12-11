@@ -45,8 +45,9 @@ function textureFor(id: string, art: SpeciesArt): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   const gradient = ctx.createLinearGradient(0, 0, 0, 1024);
   gradient.addColorStop(0, art.body);
-  gradient.addColorStop(0.45, art.body);
-  gradient.addColorStop(0.83, art.belly);
+  gradient.addColorStop(0.35, art.accent);
+  gradient.addColorStop(0.56, art.body);
+  gradient.addColorStop(0.86, art.belly);
   gradient.addColorStop(1, '#ddd8c0');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 2048, 1024);
@@ -92,7 +93,7 @@ function textureFor(id: string, art: SpeciesArt): THREE.CanvasTexture {
   const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (let y = 32; y < 920; y += 38) {
     for (let x = (Math.floor(y / 38) % 2) * 22; x < 2048; x += 48) {
-      ctx.globalAlpha = 0.04 + rand() * 0.06;
+      ctx.globalAlpha = 0.075 + rand() * 0.1;
       ctx.strokeStyle = rand() > 0.45 ? '#f7fff2' : '#24504a';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -113,9 +114,9 @@ function bodyGeometry(id: string, art: SpeciesArt): THREE.BufferGeometry {
   if (cached) return cached;
   const rings = 72;
   const sides = 64;
-  const length = art.shape === 'slender' ? 1.4 : art.shape === 'round' ? 1.15 : 1.25;
-  const height = art.shape === 'deep' ? 0.7 : art.shape === 'flowing' ? 0.56 : 0.49;
-  const thickness = art.shape === 'deep' ? 0.29 : art.shape === 'slender' ? 0.25 : 0.28;
+  const length = id === 'goldfish' ? 1.05 : art.shape === 'slender' ? 1.45 : art.shape === 'round' ? 1.12 : 1.25;
+  const height = id === 'goldfish' ? 0.66 : art.shape === 'deep' ? 0.66 : art.shape === 'flowing' ? 0.5 : 0.43;
+  const thickness = id === 'goldfish' ? 0.3 : art.shape === 'deep' ? 0.26 : art.shape === 'slender' ? 0.2 : 0.24;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -194,7 +195,7 @@ function eye(side: number): THREE.Group {
   glint.scale.setScalar(0.018);
   glint.position.set(0.02, 0.029, side * 0.068);
   group.add(eyeball, pupil, glint);
-  group.position.set(0.82, 0.16, side * 0.245);
+  group.position.set(0.82, 0.16, side * 0.215);
   return group;
 }
 
@@ -202,8 +203,8 @@ export function createLivingFish(id: string): LivingFish {
   const art = SPECIES_ART[id] ?? SPECIES_ART.guppy!;
   const root = new THREE.Group();
   const body = new THREE.Mesh(bodyGeometry(id, art), new THREE.MeshPhysicalMaterial({
-    map: textureFor(id, art), roughness: 0.36, metalness: 0.09,
-    clearcoat: 0.38, clearcoatRoughness: 0.28,
+    map: textureFor(id, art), roughness: 0.46, metalness: 0.04,
+    clearcoat: 0.24, clearcoatRoughness: 0.4,
   }));
   root.add(body);
   // Fine lateral line gives the flank a recognizable biological landmark.
@@ -248,7 +249,7 @@ export function createLivingFish(id: string): LivingFish {
     const fin = new THREE.Group();
     const points: [number, number][] = [[0.16, 0], [-0.35, -0.42], [-0.48, -0.18], [-0.1, 0.07]];
     fin.add(new THREE.Mesh(finGeometry(points), finMaterial));
-    fin.position.set(0.48, -0.04, side * 0.265);
+    fin.position.set(0.48, -0.04, side * 0.23);
     fin.rotation.x = side * -0.38;
     root.add(fin);
     pectoralFins.push(fin);
@@ -257,7 +258,7 @@ export function createLivingFish(id: string): LivingFish {
   const gills: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
     const gill = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.009, 6, 32, Math.PI * 0.95), shared('gill-line', () => new THREE.MeshBasicMaterial({ color: '#314d42', transparent: true, opacity: 0.28 })));
-    gill.position.set(0.6, 0.01, side * 0.255);
+    gill.position.set(0.6, 0.01, side * 0.235);
     gill.rotation.z = Math.PI * 0.56;
     root.add(gill);
     gills.push(gill);

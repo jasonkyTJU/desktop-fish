@@ -109,10 +109,10 @@ function validDimension(value: number | undefined, fallback: number): number {
 
 function layerRange(species: Pick<Species, 'layer'>): readonly [number, number] {
   switch (species.layer) {
-    case 'top': return [0.22, 0.46];
-    case 'upper-middle': return [0.28, 0.56];
-    case 'middle': return [0.3, 0.66];
-    case 'lower-middle': return [0.4, 0.72];
+    case 'top': return [0.16, 0.52];
+    case 'upper-middle': return [0.16, 0.62];
+    case 'middle': return [0.16, 0.72];
+    case 'lower-middle': return [0.22, 0.78];
   }
 }
 
@@ -167,6 +167,11 @@ export class AquariumSimulation {
     const bodyHeight = this.worldUnits ? 0.65 : size * 0.85;
     const safetyMargin = this.world.height * 0.035;
     return this.getBottomY() + bodyHeight + safetyMargin;
+  }
+
+  private upperClearance(size: number): number {
+    const bodyHeight = this.worldUnits ? 0.16 : size * 0.5;
+    return this.getSurfaceY() - bodyHeight - this.world.height * 0.008;
   }
 
   getFish(): Fish[] {
@@ -246,11 +251,12 @@ export class AquariumSimulation {
       // Resizing only remaps positions. Velocity is a physical rate, not a
       // coordinate; scaling it on every ResizeObserver callback compounds speed.
       fish.wanderTarget.x = clamp(fish.wanderTarget.x * scaleX, 0, width);
-      fish.wanderTarget.y = clamp(fish.wanderTarget.y * scaleY, this.bottomClearance(fish.size), this.getSurfaceY());
+      fish.wanderTarget.y = clamp(fish.wanderTarget.y * scaleY, this.bottomClearance(fish.size), this.upperClearance(fish.size));
       fish.wanderTarget.z *= scaleZ;
       fish.size = speciesSize(fish) * this.unitScale;
       this.keepInWorld(fish.position);
       fish.position.y = Math.max(fish.position.y, this.bottomClearance(fish.size));
+      fish.position.y = Math.min(fish.position.y, this.upperClearance(fish.size));
     }
     for (const pellet of this.food) {
       pellet.position.x *= scaleX;
@@ -281,7 +287,7 @@ export class AquariumSimulation {
         position: {
           x: clamp(centerX + (this.random() - 0.5) * 42 * unit, foodMargin, Math.max(foodMargin, this.world.width - foodMargin)),
           y: surface,
-          z: this.world.depth * (0.4 + this.random() * 0.25),
+          z: this.world.depth * (0.43 + this.random() * 0.08),
         },
         age: 0,
         claimedBy: null,
@@ -486,7 +492,7 @@ export class AquariumSimulation {
       desiredSpeed *= 0.15;
     }
 
-    const boundary = this.boundaryForce(fish, 1.6);
+    const boundary = this.boundaryForce(fish, fish.state === 'SEEK' || fish.state === 'NOTICE' ? 0.15 : 1.6);
     desired.x += boundary.x;
     desired.y += boundary.y;
     desired.z += boundary.z;
@@ -544,8 +550,15 @@ export class AquariumSimulation {
         fish.targetFoodId = null;
         fish.state = 'WANDER';
       } else {
-        const mouthDistance = fish.size * 0.42 + 4 * this.unitScale;
-        if (distance(fish.position, current.position) <= mouthDistance) {
+        const mouthReach = this.worldUnits ? 1.0 : fish.size * 0.65;
+        const toFood = this.direction(fish.position, current.position);
+        const mouthPosition = {
+          x: fish.position.x + toFood.x * mouthReach,
+          y: fish.position.y + toFood.y * mouthReach,
+          z: fish.position.z + toFood.z * mouthReach,
+        };
+        const mouthDistance = fish.size * 0.32 + 4 * this.unitScale;
+        if (distance(mouthPosition, current.position) <= mouthDistance) {
           current.consumed = true;
           current.claimedBy = fish.id;
           current.opacity = 0;
@@ -558,6 +571,7 @@ export class AquariumSimulation {
         }
         const replacement = this.findFood(fish);
         if (replacement && replacement.id !== current.id
+          && distance(fish.position, current.position) > fish.size * 1.8
           && distance(fish.position, replacement.position) < distance(fish.position, current.position) * 0.65) {
           fish.targetFoodId = replacement.id;
           fish.state = 'NOTICE';
@@ -686,9 +700,14 @@ export class AquariumSimulation {
     if (before.y !== fish.position.y) fish.velocity.y *= -0.35;
     if (before.z !== fish.position.z) fish.velocity.z *= -0.35;
     const floor = this.bottomClearance(fish.size);
+    const ceiling = this.upperClearance(fish.size);
     if (fish.position.y < floor) {
       fish.position.y = floor;
       if (fish.velocity.y < 0) fish.velocity.y = Math.abs(fish.velocity.y) * 0.2;
+    }
+    if (fish.position.y > ceiling) {
+      fish.position.y = ceiling;
+      if (fish.velocity.y > 0) fish.velocity.y = -Math.abs(fish.velocity.y) * 0.15;
     }
   }
 

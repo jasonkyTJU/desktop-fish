@@ -25,7 +25,7 @@ function assertFishAreFiniteAndContained(simulation: AquariumSimulation): void {
     expect(fish.position.x).toBeGreaterThanOrEqual(0);
     expect(fish.position.x).toBeLessThanOrEqual(width);
     expect(fish.position.y).toBeGreaterThanOrEqual(simulation.getFishFloorY(fish));
-    expect(fish.position.y).toBeLessThanOrEqual(height);
+    expect(fish.position.y).toBeLessThanOrEqual(simulation.getSurfaceY() - 0.3);
     expect(fish.position.z).toBeGreaterThanOrEqual(0);
     expect(fish.position.z).toBeLessThanOrEqual(depth);
   }

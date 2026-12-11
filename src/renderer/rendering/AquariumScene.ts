@@ -31,8 +31,8 @@ export class AquariumScene {
   private disposed = false;
   private frameSamples = 0;
   private fpsTimestamp = 0;
-  private readonly foodGeometry = new THREE.SphereGeometry(0.055, 7, 5);
-  private readonly foodMaterial = new THREE.MeshStandardMaterial({ color: '#a67839', roughness: 0.9 });
+  private readonly foodGeometry = new THREE.SphereGeometry(0.09, 12, 8);
+  private readonly foodMaterial = new THREE.MeshStandardMaterial({ color: '#ad7834', roughness: 0.88 });
   constructor(
     private readonly container: HTMLElement,
     private readonly simulation: SimulationView,
