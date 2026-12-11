@@ -4,15 +4,19 @@ import { AquariumSimulation } from '../simulation/AquariumSimulation';
 import { SPECIES, SPECIES_IDS, DEFAULT_FISH_COUNTS, countFish, changeFishCount, type SpeciesId, type FishCounts } from '../species/catalog';
 import { DEFAULT_CONFIG, sanitizeConfig, type AppConfig } from '../persistence/config';
 import { AquariumScene } from '../rendering/AquariumScene';
-
-const PORTRAIT_BY_SPECIES: Record<SpeciesId, string> = {
-  goldfish: 'madai', guppy: 'isaki_young', neonTetra: 'aji', cardinalTetra: 'isaki',
-  redNoseTetra: 'kurodai', zebraDanio: 'saba', tigerBarb: 'kasago', blackSkirtTetra: 'mebaru',
-  molly: 'kuchibuto', platy: 'shibudai', swordtail: 'sawara', betta: 'onagagure',
-};
+import { SPECIES_ART } from '../rendering/species-art';
 
 function FishPortrait({ id }: { id: SpeciesId }) {
-  return <img className="fish-portrait" src={`${import.meta.env.BASE_URL}assets/fish/kit/models/${PORTRAIT_BY_SPECIES[id]}_head.webp`} alt="" />;
+  const art = SPECIES_ART[id] ?? SPECIES_ART.guppy!;
+  return <svg viewBox="0 0 110 60" className="fish-portrait" aria-hidden="true">
+    <defs><linearGradient id={`fish-${id}`} x1="0" y1="0" x2="0" y2="1"><stop stopColor={art.body}/><stop offset="1" stopColor={art.belly}/></linearGradient></defs>
+    <path d={art.shape === 'flowing' ? 'M38 30 Q9 4 10 17 Q20 30 8 51 Q28 49 39 34Z' : 'M38 30 L10 11 Q17 29 10 49Z'} fill={art.fin} opacity=".85"/>
+    <path d="M34 30 C40 9 80 12 88 30 C80 49 40 51 34 30Z" fill={`url(#fish-${id})`}/>
+    {art.pattern === 'horizontal' && <path d="M40 27 Q61 23 85 27" fill="none" stroke={art.accent} strokeWidth="4"/>}
+    {art.pattern === 'vertical' && [50, 62, 73].map((x) => <path key={x} d={`M${x} 17 L${x - 3} 43`} stroke={art.accent} strokeWidth="4" opacity=".8"/>)}
+    <path d="M50 17 Q57 4 69 17 M51 43 Q62 54 72 42" fill={art.fin} opacity=".72"/>
+    <circle cx="77" cy="25" r="3" fill="#223d38"/><circle cx="78" cy="24" r="1" fill="white"/>
+  </svg>;
 }
 
 type Panel = 'fish' | 'settings' | null;

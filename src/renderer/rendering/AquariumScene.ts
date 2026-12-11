@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createPhotoFish, preparePhotoFish, type PhotoFish } from './photo-fish';
+import { createLivingFish, type LivingFish } from './living-fish';
 import { createEnvironment, type Environment } from './environment';
 import type { Quality, SimulationView } from './types';
 
@@ -14,10 +14,8 @@ export class AquariumScene {
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private environment: Environment;
-  private fish = new Map<string, PhotoFish>();
-  private loadingFish = new Set<string>();
-  private failedFish = new Set<string>();
-  private lastLoadError = '';
+  private fish = new Map<string, LivingFish>();
+  private quality: Quality = 'high';
   private food = new Map<string, THREE.Mesh>();
   private observer: ResizeObserver;
   private frame = 0;
@@ -77,13 +75,7 @@ export class AquariumScene {
     this.documentVisibilityHandler = () => this.scheduleFrame();
     document.addEventListener('visibilitychange', this.documentVisibilityHandler);
     this.scheduleFrame();
-    void preparePhotoFish().then(() => {
-      if (!this.disposed) this.callbacks.onReady();
-    }).catch((error) => {
-      if (this.lastLoadError) return;
-      this.lastLoadError = String(error);
-      this.callbacks.onError(`真实鱼模型加载失败：${error instanceof Error ? error.message : String(error)}`);
-    });
+    queueMicrotask(() => { if (!this.disposed) this.callbacks.onReady(); });
   }
 
   private resize = (): void => {
@@ -134,25 +126,12 @@ export class AquariumScene {
     for (const fish of this.simulation.getFish()) {
       activeIds.add(fish.id);
       let model = this.fish.get(fish.id);
-      if (!model && !this.loadingFish.has(fish.id) && !this.failedFish.has(fish.id)) {
-        this.loadingFish.add(fish.id);
-        void preparePhotoFish().then(() => {
-          if (this.disposed || !this.simulation.getFish().some((item) => item.id === fish.id)) return;
-          const photo = createPhotoFish(fish.speciesId);
-          photo.root.rotation.y = fish.velocity.x >= 0 ? 0 : -Math.PI;
-          this.fish.set(fish.id, photo);
-          this.scene.add(photo.root);
-          photo.setDetail(this.renderer.getPixelRatio() <= 1 ? 'low' : 'high');
-        }).catch((error) => {
-          this.failedFish.add(fish.id);
-          if (!this.lastLoadError) {
-            this.lastLoadError = String(error);
-            this.callbacks.onError(`鱼类资源加载失败：${error instanceof Error ? error.message : String(error)}`);
-          }
-        }).finally(() => this.loadingFish.delete(fish.id));
-        continue;
+      if (!model) {
+        model = createLivingFish(fish.speciesId);
+        model.root.rotation.y = fish.velocity.x >= 0 ? 0 : -Math.PI;
+        this.fish.set(fish.id, model);
+        this.scene.add(model.root);
       }
-      if (!model) continue;
       model.root.position.set(
         fish.position.x - this.width / 2,
         fish.position.y - this.height / 2,
@@ -164,8 +143,8 @@ export class AquariumScene {
       model.root.rotation.y += difference * Math.min(1, delta * 5.5);
       if (!this.paused) model.root.rotation.z = THREE.MathUtils.lerp(model.root.rotation.z, THREE.MathUtils.clamp(fish.velocity.y * 0.08, -0.16, 0.16), Math.min(1, delta * 4));
       model.update(this.paused ? 0 : delta, fish);
-      const sizeFactor = Number.isFinite(fish.size) && fish.size > 0 ? THREE.MathUtils.clamp(fish.size / 15, 0.8, 1.35) : 1;
-      model.root.scale.setScalar(7.5 * sizeFactor);
+      const sizeFactor = Number.isFinite(fish.size) && fish.size > 0 ? THREE.MathUtils.clamp(fish.size / 15, 0.85, 1.25) : 1;
+      model.setScale(sizeFactor);
     }
     for (const [id, model] of this.fish) {
       if (!activeIds.has(id)) { this.scene.remove(model.root); model.dispose(); this.fish.delete(id); }
@@ -197,16 +176,16 @@ export class AquariumScene {
     const pixelRatio = quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixelRatio));
     this.environment.setQuality(quality);
-    this.fish.forEach((model) => model.setDetail(quality === 'low' ? 'low' : 'high'));
+    this.quality = quality;
     this.resize();
   }
 
-  getDebugState(): { world: { width: number; height: number }; fish: { id: string; position: number[]; projected: number[]; scale: number }[] } {
+  getDebugState(): { world: { width: number; height: number }; fish: { id: string; position: number[]; projected: number[]; scale: number; tailZ: number }[] } {
     return {
       world: { width: this.width, height: this.height },
       fish: [...this.fish].map(([id, model]) => {
         const projected = model.root.position.clone().project(this.camera);
-        return { id, position: model.root.position.toArray(), projected: projected.toArray(), scale: model.root.scale.x };
+        return { id, position: model.root.position.toArray(), projected: projected.toArray(), scale: model.root.scale.x, tailZ: model.sampleTailZ() };
       }),
     };
   }

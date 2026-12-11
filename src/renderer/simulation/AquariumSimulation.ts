@@ -593,8 +593,8 @@ export class AquariumSimulation {
     for (const other of this.fish) {
       if (other.id === fish.id) continue;
       const separationDistance = distance(fish.position, other.position);
-      if (separationDistance < (fish.size + other.size) * 1.2 && separationDistance > 1e-6) {
-        const weight = 1 - separationDistance / ((fish.size + other.size) * 1.2);
+      if (separationDistance < (fish.size + other.size) * 1.75 && separationDistance > 1e-6) {
+        const weight = 1 - separationDistance / ((fish.size + other.size) * 1.75);
         force.x += (fish.position.x - other.position.x) / separationDistance * weight * 1.8;
         force.y += (fish.position.y - other.position.y) / separationDistance * weight * 1.8;
         force.z += (fish.position.z - other.position.z) / separationDistance * weight * 1.8;
