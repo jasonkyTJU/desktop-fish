@@ -24,7 +24,7 @@ function assertFishAreFiniteAndContained(simulation: AquariumSimulation): void {
     }
     expect(fish.position.x).toBeGreaterThanOrEqual(0);
     expect(fish.position.x).toBeLessThanOrEqual(width);
-    expect(fish.position.y).toBeGreaterThanOrEqual(0);
+    expect(fish.position.y).toBeGreaterThanOrEqual(simulation.getFishFloorY(fish));
     expect(fish.position.y).toBeLessThanOrEqual(height);
     expect(fish.position.z).toBeGreaterThanOrEqual(0);
     expect(fish.position.z).toBeLessThanOrEqual(depth);
@@ -221,6 +221,19 @@ describe('AquariumSimulation', () => {
     expect(Math.max(...after)).toBeLessThan(25);
     expect(Math.max(...before)).toBeLessThan(25);
     assertFishAreFiniteAndContained(simulation);
+  });
+
+  it('keeps every fish above the sand floor after long runs and repeated resizes', () => {
+    const simulation = new AquariumSimulation({ seed: 19, width: 28, height: 16, units: 'world' });
+    const initialBottom = simulation.getBottomY();
+    for (let frame = 0; frame < 12_000; frame += 1) {
+      simulation.update(1 / 60);
+      if (frame % 600 === 0) simulation.resize(frame % 1200 === 0 ? 22 : 32, frame % 1200 === 0 ? 13 : 18);
+      for (const fish of simulation.getFish()) {
+        expect(fish.position.y).toBeGreaterThanOrEqual(simulation.getFishFloorY(fish));
+      }
+    }
+    expect(simulation.getBottomY()).not.toBe(initialBottom);
   });
 
   it('stays finite and in bounds over long runs with varying frame deltas', () => {

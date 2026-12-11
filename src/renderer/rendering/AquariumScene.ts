@@ -90,6 +90,7 @@ export class AquariumScene {
     this.height = visibleHeight;
     this.simulation.resize(this.width, this.height);
     this.environment.setSurfaceY(this.simulation.getSurfaceY() - this.height / 2);
+    this.environment.setBottomY(this.simulation.getBottomY() - this.height / 2);
   };
 
   private scheduleFrame(): void {

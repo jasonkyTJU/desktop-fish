@@ -148,6 +148,21 @@ export class AquariumSimulation {
     return this.world.height - Math.max(5 * this.unitScale, Math.min(1.2 * this.unitScale, this.world.height * 0.06));
   }
 
+  /** Sand floor shared by simulation boundaries and environment placement. */
+  getBottomY(): number {
+    return this.world.height * 0.09;
+  }
+
+  getFishFloorY(fish: Pick<Fish, 'size'>): number {
+    return this.bottomClearance(fish.size);
+  }
+
+  private bottomClearance(size: number): number {
+    const bodyHeight = this.worldUnits ? 0.65 : size * 0.85;
+    const safetyMargin = this.world.height * 0.035;
+    return this.getBottomY() + bodyHeight + safetyMargin;
+  }
+
   getFish(): Fish[] {
     return this.fish.map((fish) => ({
       id: fish.id,
@@ -224,10 +239,11 @@ export class AquariumSimulation {
       // Resizing only remaps positions. Velocity is a physical rate, not a
       // coordinate; scaling it on every ResizeObserver callback compounds speed.
       fish.wanderTarget.x = clamp(fish.wanderTarget.x * scaleX, 0, width);
-      fish.wanderTarget.y = clamp(fish.wanderTarget.y * scaleY, 0, height);
+      fish.wanderTarget.y = clamp(fish.wanderTarget.y * scaleY, this.bottomClearance(fish.size), this.getSurfaceY());
       fish.wanderTarget.z *= scaleZ;
       fish.size = speciesSize(fish) * this.unitScale;
       this.keepInWorld(fish.position);
+      fish.position.y = Math.max(fish.position.y, this.bottomClearance(fish.size));
     }
     for (const pellet of this.food) {
       pellet.position.x *= scaleX;
@@ -296,6 +312,7 @@ export class AquariumSimulation {
       position.x = this.world.width * (0.18 + this.random() * 0.64);
       position.y = this.world.height * (minimumY + this.random() * (maximumY - minimumY));
     }
+    position.y = Math.max(position.y, this.getBottomY() + (this.worldUnits ? 0.65 : species.size * 0.85) + this.world.height * 0.035);
     const initialCount = this.fish.length;
     const entering = initialCount > 0;
     const edgeEntry = this.random() < 0.5 ? 0 : 1;
@@ -337,7 +354,7 @@ export class AquariumSimulation {
     const margin = Math.min(45 * this.unitScale, this.world.width * 0.08);
     fish.wanderTarget = {
       x: margin + this.random() * Math.max(1, this.world.width - margin * 2),
-      y: this.world.height * (minimumY + this.random() * (maximumY - minimumY)),
+      y: Math.max(this.bottomClearance(species.size * this.unitScale), this.world.height * (minimumY + this.random() * (maximumY - minimumY))),
       z: this.world.depth * (0.4 + this.random() * 0.18),
     };
     fish.wanderTimer = 3 + this.random() * 5;
@@ -621,6 +638,11 @@ export class AquariumSimulation {
     if (before.x !== fish.position.x) fish.velocity.x *= -0.35;
     if (before.y !== fish.position.y) fish.velocity.y *= -0.35;
     if (before.z !== fish.position.z) fish.velocity.z *= -0.35;
+    const floor = this.bottomClearance(fish.size);
+    if (fish.position.y < floor) {
+      fish.position.y = floor;
+      if (fish.velocity.y < 0) fish.velocity.y = Math.abs(fish.velocity.y) * 0.2;
+    }
   }
 
   private keepInWorld(position: Vec3): void {

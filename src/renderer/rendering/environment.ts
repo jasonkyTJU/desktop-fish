@@ -4,8 +4,11 @@ export interface Environment {
   update(time: number, width: number, height: number): void;
   setQuality(quality: 'high' | 'medium' | 'low'): void;
   setSurfaceY(y: number): void;
+  setBottomY(y: number): void;
   dispose(): void;
 }
+
+export const SAND_BOTTOM_Y = -6.2;
 
 function sandTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -107,7 +110,7 @@ export function createEnvironment(scene: THREE.Scene): Environment {
     new THREE.MeshStandardMaterial({ map: sandTexture(), color: '#e1d6ae', roughness: 0.94, side: THREE.DoubleSide }),
   );
   sand.rotation.x = -Math.PI / 2 + 0.38;
-  sand.position.set(0, -7.5, 0);
+  sand.position.set(0, SAND_BOTTOM_Y, 0);
   root.add(sand);
 
   const caustics = new THREE.Mesh(
@@ -129,7 +132,7 @@ export function createEnvironment(scene: THREE.Scene): Environment {
     }),
   );
   caustics.rotation.x = -Math.PI / 2 + 0.38;
-  caustics.position.set(0, -7.46, 0);
+  caustics.position.set(0, SAND_BOTTOM_Y + 0.04, 0);
   root.add(caustics);
 
   const plants: THREE.Group[] = [];
@@ -193,6 +196,17 @@ export function createEnvironment(scene: THREE.Scene): Environment {
       bubbles.instanceMatrix.needsUpdate = true;
     },
     setSurfaceY(y) { surface.position.y = y; },
+    setBottomY(y) {
+      sand.position.y = y;
+      caustics.position.y = y + 0.04;
+      plants.forEach((plantGroup) => { plantGroup.position.y = y + 0.35; });
+      let rockIndex = 0;
+      root.children.forEach((child) => {
+        if (child instanceof THREE.Mesh && child.geometry instanceof THREE.DodecahedronGeometry) {
+          child.position.y = y + [1.55, 0.8, 1.4, 0.7][rockIndex++]!;
+        }
+      });
+    },
     dispose() {
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();

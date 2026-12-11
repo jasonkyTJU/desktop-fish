@@ -23,6 +23,7 @@ export interface SimulationView {
   getFood(): readonly FoodView[];
   resize(width: number, height: number): void;
   getSurfaceY(): number;
+  getBottomY(): number;
   getWorld(): { width: number; height: number; depth: number };
   update(delta: number): void;
 }
