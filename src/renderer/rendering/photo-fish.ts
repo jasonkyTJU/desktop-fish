@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { loadFish, createFish, type FishActor } from './kit/fish-kit.js';
+import { loadFish, createFish, fishStats, type FishActor } from './kit/fish-kit.js';
 import type { FishView } from './types';
 
 export interface PhotoFish {
   root: THREE.Group;
+  setDetail(detail: 'high' | 'low' | 'auto'): void;
   update(delta: number, fish: FishView): void;
   dispose(): void;
 }
@@ -17,7 +18,10 @@ const MODEL_IDS = [...new Set(Object.values(MODEL_BY_SPECIES))];
 let loading: Promise<void> | undefined;
 
 export function preparePhotoFish(): Promise<void> {
-  loading ??= loadFish(`${import.meta.env.BASE_URL}assets/fish/kit/models/`, MODEL_IDS);
+  loading ??= loadFish(`${import.meta.env.BASE_URL}assets/fish/kit/models/`, MODEL_IDS).then(() => {
+    const missing = MODEL_IDS.filter((id) => !fishStats(id));
+    if (missing.length) throw new Error(`缺少鱼类资源：${missing.join('、')}。请重新安装完整版本。`);
+  });
   return loading as Promise<void>;
 }
 
@@ -31,6 +35,7 @@ export function createPhotoFish(speciesId: string): PhotoFish {
   actor.setMotion('swim');
   return {
     root,
+    setDetail(detail) { actor.setDetail(detail); },
     update(delta, fish) {
       actor.drive = { speed: Math.max(0.025, fish.speed / 38), turnRate: fish.state === 'SEEK' ? 0.5 : 0.16 };
       actor.setMotion(fish.state === 'EAT' ? 'bite' : 'swim');

@@ -74,6 +74,15 @@ describe('sanitizeConfig', () => {
     expect(result.ui).toEqual({ toolbarVisible: true, alwaysOnTop: true });
   });
 
+  it('defaults missing feeding settings and rejects invalid pellet counts', () => {
+    expect(sanitizeConfig({}).feeding).toEqual({ pelletCount: 5 });
+    expect(sanitizeConfig({ feeding: { pelletCount: 1 } }).feeding.pelletCount).toBe(1);
+    expect(sanitizeConfig({ feeding: { pelletCount: 20 } }).feeding.pelletCount).toBe(20);
+    for (const pelletCount of [0, 21, -1, 2.5, '10', null]) {
+      expect(sanitizeConfig({ feeding: { pelletCount } }).feeding.pelletCount).toBe(5);
+    }
+  });
+
   it('does not share nested objects with the default configuration', () => {
     const result = sanitizeConfig(undefined);
     result.fish.guppy = 19;

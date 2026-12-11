@@ -3,6 +3,8 @@ import * as THREE from 'three';
 export interface Environment {
   update(time: number, width: number, height: number): void;
   setQuality(quality: 'high' | 'medium' | 'low'): void;
+  setSurfaceY(y: number): void;
+  dispose(): void;
 }
 
 function sandTexture(): THREE.CanvasTexture {
@@ -189,6 +191,25 @@ export function createEnvironment(scene: THREE.Scene): Environment {
         bubbles.setMatrixAt(index, dummy.matrix);
       }
       bubbles.instanceMatrix.needsUpdate = true;
+    },
+    setSurfaceY(y) { surface.position.y = y; },
+    dispose() {
+      const geometries = new Set<THREE.BufferGeometry>();
+      const materials = new Set<THREE.Material>();
+      const textures = new Set<THREE.Texture>();
+      root.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        geometries.add(object.geometry);
+        const list = Array.isArray(object.material) ? object.material : [object.material];
+        list.forEach((material) => {
+          materials.add(material);
+          Object.values(material).forEach((value) => { if (value instanceof THREE.Texture) textures.add(value); });
+        });
+      });
+      geometries.forEach((geometry) => geometry.dispose());
+      materials.forEach((material) => material.dispose());
+      textures.forEach((texture) => texture.dispose());
+      scene.remove(root);
     },
     setQuality(value) {
       quality = value;

@@ -143,6 +143,11 @@ export class AquariumSimulation {
     return { width: this.world.width, height: this.world.height, depth: this.world.depth };
   }
 
+  /** Normalized water surface shared by pellets and the renderer. */
+  getSurfaceY(): number {
+    return this.world.height - Math.max(5 * this.unitScale, Math.min(1.2 * this.unitScale, this.world.height * 0.06));
+  }
+
   getFish(): Fish[] {
     return this.fish.map((fish) => ({
       id: fish.id,
@@ -246,7 +251,7 @@ export class AquariumSimulation {
     const centerX = normalizedX * this.world.width;
     const unit = this.unitScale;
     const foodMargin = 6 * unit;
-    const surface = this.world.height - 5 * unit;
+    const surface = this.getSurfaceY();
     for (let index = 0; index < count; index += 1) {
       this.food.push({
         id: `food-${this.nextFoodId++}`,
@@ -289,7 +294,7 @@ export class AquariumSimulation {
     };
     if (this.worldUnits) {
       position.x = this.world.width * (0.18 + this.random() * 0.64);
-      position.y = this.world.height * (0.3 + this.random() * 0.48);
+      position.y = this.world.height * (minimumY + this.random() * (maximumY - minimumY));
     }
     const initialCount = this.fish.length;
     const entering = initialCount > 0;
@@ -363,7 +368,7 @@ export class AquariumSimulation {
       pellet.position.x += (pellet.velocity.x + Math.sin(pellet.driftPhase) * 0.5 * this.unitScale) * dt;
       pellet.position.z += pellet.velocity.z * dt;
       // Floating pellets remain at the surface; only water current moves them sideways.
-      pellet.position.y = this.world.height - 5 * this.unitScale + Math.sin(pellet.driftPhase * 1.7) * 0.25 * this.unitScale;
+      pellet.position.y = this.getSurfaceY() + Math.sin(pellet.driftPhase * 1.7) * 0.06 * this.unitScale;
       if (pellet.position.x < 5 * this.unitScale || pellet.position.x > this.world.width - 5 * this.unitScale) pellet.velocity.x *= -0.7;
       if (pellet.position.z < 4 * this.unitScale || pellet.position.z > this.world.depth - 4 * this.unitScale) pellet.velocity.z *= -0.7;
       this.keepInWorld(pellet.position);

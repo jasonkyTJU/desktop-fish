@@ -28,7 +28,6 @@ export function App() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [panel, setPanel] = useState<Panel>(null);
-  const [feedMode, setFeedMode] = useState(false);
   const [notice, setNotice] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -90,9 +89,9 @@ export function App() {
 
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
-      if (event.code === 'Escape') { setPanel(null); setFeedMode(false); setConfirmReset(false); setConfirmClear(false); return; }
+      if (event.code === 'Escape') { setPanel(null); setConfirmReset(false); setConfirmClear(false); return; }
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
-      if (event.code === 'KeyF' && total > 0 && config.playing) feed();
+      if (event.code === 'KeyF' && total > 0 && configRef.current.playing) feed();
       if (event.code === 'Space' && !(event.target instanceof HTMLButtonElement)) {
         event.preventDefault();
         setConfig((current) => ({ ...current, playing: !current.playing }));
@@ -117,23 +116,24 @@ export function App() {
   };
 
   const feed = () => {
+    const current = configRef.current;
     if (!simulationRef.current) return;
-    if (total === 0) { setNotice('鱼缸空空的，先添加几条鱼吧。'); setPanel('fish'); return; }
-    if (!config.playing) { setNotice('继续游动后就可以喂食啦。'); return; }
+    if (countFish(current.fish) === 0) { setNotice('鱼缸空空的，先添加几条鱼吧。'); setPanel('fish'); return; }
+    if (!current.playing) { setNotice('继续游动后就可以喂食啦。'); return; }
     if (Date.now() - lastFeed.current < 400) return;
     lastFeed.current = Date.now();
-    const result = simulationRef.current.feed(0.18 + Math.random() * 0.64, 1, config.feeding.pelletCount);
+    const result = simulationRef.current.feed(0.18 + Math.random() * 0.64, 1, current.feeding.pelletCount);
     setNotice(result.ok ? `已从水面撒下 ${result.count} 粒鱼食，鱼儿会游到水面进食。` : '鱼食有些多了，等鱼儿吃完再喂吧。');
   };
 
   const clearFish = () => {
     setConfig((current) => ({ ...current, fish: Object.fromEntries(SPECIES_IDS.map((id) => [id, 0])) as FishCounts }));
-    setConfirmClear(false); setFeedMode(false);
+    setConfirmClear(false);
   };
 
   const reset = () => {
     const next = { ...DEFAULT_CONFIG, fish: { ...DEFAULT_FISH_COUNTS } };
-    setConfig(next); setConfirmReset(false); setFeedMode(false); setNotice('已恢复默认鱼缸。');
+    setConfig(next); setConfirmReset(false); setNotice('已恢复默认鱼缸。');
   };
 
   const fishCountLabel = `${total} 条鱼 · ${SPECIES_IDS.filter((item) => config.fish[item] > 0).length} 个品种`;
@@ -166,7 +166,7 @@ export function App() {
     <button className="quiet-toggle" onClick={() => setConfig((current) => ({ ...current, ui: { ...current.ui, toolbarVisible: !current.ui.toolbarVisible } }))} title={config.ui.toolbarVisible ? '隐藏工具栏' : '显示工具栏'}>{config.ui.toolbarVisible ? <EyeOff size={17}/> : <Eye size={17}/>}</button>
     {total === 0 && <div className="empty-tank"><Fish size={32}/><h2>鱼缸空空的</h2><p>去挑选几条喜欢的鱼，让这里热闹起来吧。</p><button onClick={() => setPanel('fish')}><Plus size={17}/>添加鱼儿</button></div>}
     {!ready && !error && <div className="loading"><span className="loading-fish"><Fish size={32}/></span><strong>正在布置你的鱼缸</strong><span>清水、水草和小鱼儿马上就好</span></div>}
-    {error && <div className="fatal-error"><Info size={30}/><h2>鱼缸暂时无法显示</h2><p>{error}</p><p>请确认系统已启用 WebGL2 硬件加速，然后重新启动。</p></div>}
+    {error && <div className="fatal-error"><Info size={30}/><h2>鱼缸暂时无法显示</h2><p>{error}</p><p>{error.includes('模型') || error.includes('资源') ? '请检查应用资源是否完整，或重新安装应用后重试。' : '请确认系统已启用 WebGL2 硬件加速，然后重新启动。'}</p></div>}
     {desktopHidden && <span className="sr-only">窗口当前不可见，渲染已暂停</span>}
     {notice && <div className="toast" role="status"><Check size={17}/>{notice}</div>}
     {window.desktop && <button className="resize-handle" aria-label="拖动调整鱼缸大小" title="拖动调整鱼缸大小" onPointerDown={resizeTank} onPointerMove={moveTankResize} onPointerUp={endTankResize} onPointerCancel={endTankResize}><span/><span/><span/></button>}

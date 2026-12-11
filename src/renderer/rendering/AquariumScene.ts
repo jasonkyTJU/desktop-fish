@@ -16,6 +16,8 @@ export class AquariumScene {
   private environment: Environment;
   private fish = new Map<string, PhotoFish>();
   private loadingFish = new Set<string>();
+  private failedFish = new Set<string>();
+  private lastLoadError = '';
   private food = new Map<string, THREE.Mesh>();
   private observer: ResizeObserver;
   private frame = 0;
@@ -77,7 +79,11 @@ export class AquariumScene {
     this.scheduleFrame();
     void preparePhotoFish().then(() => {
       if (!this.disposed) this.callbacks.onReady();
-    }).catch((error) => this.callbacks.onError(`真实鱼模型加载失败：${error instanceof Error ? error.message : String(error)}`));
+    }).catch((error) => {
+      if (this.lastLoadError) return;
+      this.lastLoadError = String(error);
+      this.callbacks.onError(`真实鱼模型加载失败：${error instanceof Error ? error.message : String(error)}`);
+    });
   }
 
   private resize = (): void => {
@@ -91,6 +97,7 @@ export class AquariumScene {
     this.width = visibleWidth;
     this.height = visibleHeight;
     this.simulation.resize(this.width, this.height);
+    this.environment.setSurfaceY(this.simulation.getSurfaceY() - this.height / 2);
   };
 
   private scheduleFrame(): void {
@@ -127,14 +134,22 @@ export class AquariumScene {
     for (const fish of this.simulation.getFish()) {
       activeIds.add(fish.id);
       let model = this.fish.get(fish.id);
-      if (!model && !this.loadingFish.has(fish.id)) {
+      if (!model && !this.loadingFish.has(fish.id) && !this.failedFish.has(fish.id)) {
         this.loadingFish.add(fish.id);
         void preparePhotoFish().then(() => {
           if (this.disposed || !this.simulation.getFish().some((item) => item.id === fish.id)) return;
           const photo = createPhotoFish(fish.speciesId);
+          photo.root.rotation.y = fish.velocity.x >= 0 ? 0 : -Math.PI;
           this.fish.set(fish.id, photo);
           this.scene.add(photo.root);
-        }).catch((error) => this.callbacks.onError(`模型加载失败：${String(error)}`)).finally(() => this.loadingFish.delete(fish.id));
+          photo.setDetail(this.renderer.getPixelRatio() <= 1 ? 'low' : 'high');
+        }).catch((error) => {
+          this.failedFish.add(fish.id);
+          if (!this.lastLoadError) {
+            this.lastLoadError = String(error);
+            this.callbacks.onError(`鱼类资源加载失败：${error instanceof Error ? error.message : String(error)}`);
+          }
+        }).finally(() => this.loadingFish.delete(fish.id));
         continue;
       }
       if (!model) continue;
@@ -143,7 +158,7 @@ export class AquariumScene {
         fish.position.y - this.height / 2,
         1.2 + (fish.position.z / this.simulation.getWorld().depth - 0.5) * 0.5,
       );
-      const facing = fish.velocity.x >= 0 ? 0 : Math.PI;
+      const facing = fish.velocity.x >= 0 ? 0 : -Math.PI;
       let difference = facing - model.root.rotation.y;
       difference = Math.atan2(Math.sin(difference), Math.cos(difference));
       model.root.rotation.y += difference * Math.min(1, delta * 5.5);
@@ -182,6 +197,7 @@ export class AquariumScene {
     const pixelRatio = quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixelRatio));
     this.environment.setQuality(quality);
+    this.fish.forEach((model) => model.setDetail(quality === 'low' ? 'low' : 'high'));
     this.resize();
   }
 
@@ -206,6 +222,7 @@ export class AquariumScene {
     this.observer.disconnect();
     if (this.documentVisibilityHandler) document.removeEventListener('visibilitychange', this.documentVisibilityHandler);
     this.fish.forEach((model) => { this.scene.remove(model.root); model.dispose(); });
+    this.environment.dispose();
     this.foodGeometry.dispose();
     this.foodMaterial.dispose();
     this.renderer.dispose();

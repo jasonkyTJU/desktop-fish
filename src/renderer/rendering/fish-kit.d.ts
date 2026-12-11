@@ -9,5 +9,6 @@ declare module '*/fish-kit.js' {
     dispose(): void;
   }
   export function loadFish(folder: string, ids?: string[]): Promise<void>;
+  export function fishStats(id: string): unknown | null;
   export function createFish(id: string, lengthCm?: number): FishActor;
 }
