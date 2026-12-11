@@ -11,12 +11,13 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build && tsc -p tsconfig.electron.json",
+    "build": "tsc --noEmit && vite build && tsc -p tsconfig.electron.json && node scripts/build-preload.mjs",
     "build:web": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:electron": "node tests/e2e/electron.mts",
     "verify": "npm run typecheck && npm test && npm run build",
     "electron": "npm run build && electron .",
     "electron:dev": "ELECTRON_RENDERER_URL=http://127.0.0.1:5173 electron .",
@@ -37,6 +38,7 @@
     "@vitejs/plugin-react": "^6.0.0",
     "electron": "^40.8.1",
     "electron-builder": "^26.8.1",
+    "esbuild": "^0.28.2",
     "typescript": "^5.9.3",
     "vite": "^8.0.0",
     "vitest": "^4.1.0"

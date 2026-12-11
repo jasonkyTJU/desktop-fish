@@ -5,6 +5,7 @@ import type { DesktopApi, WindowCommand } from '../shared/desktop-api.js';
 const api: DesktopApi = {
   loadConfig: () => ipcRenderer.invoke('config:load'),
   saveConfig: (config: AppConfig) => ipcRenderer.invoke('config:save', config),
+  flushConfig: () => ipcRenderer.invoke('config:flush'),
   window: (command: WindowCommand) => ipcRenderer.invoke('window:command', command),
   setAlwaysOnTop: (enabled: boolean) => ipcRenderer.invoke('window:always-on-top', enabled),
   onVisibilityChange: (callback) => {

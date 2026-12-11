@@ -51,6 +51,12 @@ export function App() {
   useEffect(() => { configRef.current = config; }, [config]);
 
   useEffect(() => {
+    if (!ready) return;
+    if (window.desktop) void window.desktop.saveConfig(config);
+    else localStorage.setItem('desktop-fish-config', JSON.stringify(config));
+  }, [config, ready]);
+
+  useEffect(() => {
     let mounted = true;
     let cleanupDesktop: (() => void) | undefined;
     const initialize = async () => {
@@ -79,15 +85,6 @@ export function App() {
     cleanupDesktop = () => { unsubVisibility?.(); unsubNotice?.(); };
     return () => { mounted = false; cleanupDesktop?.(); sceneRef.current?.dispose(); clearTimeout(saveTimer.current); };
   }, []);
-
-  useEffect(() => {
-    if (!ready) return;
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      if (window.desktop) void window.desktop.saveConfig(configRef.current);
-      else localStorage.setItem('desktop-fish-config', JSON.stringify(configRef.current));
-    }, 250);
-  }, [config, ready]);
 
   useEffect(() => {
     simulationRef.current?.setFishCounts(config.fish);

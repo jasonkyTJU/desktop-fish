@@ -6,10 +6,10 @@ export type WindowCommand = 'minimize' | 'maximize' | 'close';
 export interface DesktopApi {
   loadConfig(): Promise<Partial<AppConfig>>;
   saveConfig(config: AppConfig): Promise<boolean>;
+  flushConfig(): Promise<boolean>;
   window(command: WindowCommand): Promise<void>;
   setAlwaysOnTop(enabled: boolean): Promise<void>;
   onVisibilityChange(callback: (hidden: boolean) => void): () => void;
-  onConfigNotice(callback: (message: string) => void): () => void;
-}
+  onConfigNotice(callback: (message: string) => void): () => void;}
 
 export type { AppConfig, SpeciesId };

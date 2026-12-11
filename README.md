@@ -29,6 +29,7 @@ npm run electron         # 编译并启动桌面版
 ```bash
 npm run verify           # TypeScript、22 项核心单元测试、生产构建
 npm run test:e2e         # 浏览器交互测试
+npm run test:electron    # 桌面 API、选鱼、喂食、保存及重启恢复
 npm run dist             # 生成 AppImage 和 .deb 到 release/
 ```
 

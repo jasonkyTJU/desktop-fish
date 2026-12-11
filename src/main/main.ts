@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, screen, shell } from 'electron';
 import { mkdir, readFile, rename, writeFile, copyFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { mkdirSync, renameSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AppConfig } from '../renderer/persistence/config.js';
@@ -63,6 +63,14 @@ async function writeConfig(config: AppConfig): Promise<boolean> {
   }
 }
 
+function writeConfigSync(config: AppConfig): void {
+  latestConfig = sanitizeConfig(config);
+  mkdirSync(configDirectory, { recursive: true });
+  const temporary = `${configPath}.${process.pid}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(latestConfig, null, 2)}\n`, 'utf8');
+  renameSync(temporary, configPath);
+}
+
 function captureWindow(window: BrowserWindow): void {
   if (!latestConfig) return;
   const maximized = window.isMaximized();
@@ -70,13 +78,23 @@ function captureWindow(window: BrowserWindow): void {
   latestConfig = { ...latestConfig, window: { ...bounds, maximized } };
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    if (latestConfig) void writeConfig(latestConfig);
+    if (latestConfig) {
+      try { writeConfigSync(latestConfig); }
+      catch (error) { console.error('Failed to save Desktop Fish window config:', error); }
+    }
   }, 350);
 }
 
 function registerIpc(): void {
   ipcMain.handle('config:load', () => readStoredConfig());
-  ipcMain.handle('config:save', (_event, value: unknown) => writeConfig(sanitizeConfig(value)));
+  ipcMain.handle('config:save', (_event, value: unknown) => {
+    try { writeConfigSync(sanitizeConfig(value)); return true; }
+    catch (error) { console.error('Failed to save Desktop Fish config:', error); return false; }
+  });
+  ipcMain.handle('config:flush', () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    return latestConfig ? writeConfig(latestConfig) : Promise.resolve(false);
+  });
   ipcMain.handle('window:command', (_event, command: string) => {
     if (!mainWindow) return;
     if (command === 'minimize') mainWindow.minimize();
@@ -104,7 +122,7 @@ async function createWindow(): Promise<void> {
     backgroundColor: '#c6e9e4',
     autoHideMenuBar: true,
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -145,7 +163,8 @@ app.on('before-quit', () => {
     const maximized = mainWindow.isMaximized();
     const bounds = maximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
     latestConfig = { ...latestConfig, window: { ...bounds, maximized } };
-    void writeConfig(latestConfig);
+    try { writeConfigSync(latestConfig); }
+    catch (error) { console.error('Failed to save Desktop Fish config on exit:', error); }
   }
 });
 app.on('window-all-closed', () => app.quit());
