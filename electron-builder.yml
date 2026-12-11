@@ -1,0 +1,17 @@
+{
+  "appId": "com.desktopfish.app",
+  "productName": "Desktop Fish",
+  "directories": { "output": "release" },
+  "files": ["dist/**/*", "dist-electron/**/*", "package.json"],
+  "asar": true,
+  "linux": {
+    "target": ["AppImage", "deb"],
+    "icon": "build/icon.png",
+    "syncDesktopName": true,
+    "category": "Utility;Amusement;",
+    "synopsis": "An interactive desktop aquarium",
+    "description": "A bright, customizable desktop aquarium with twelve freshwater fish species and natural feeding interactions.",
+    "maintainer": "Desktop Fish contributors"
+  },
+  "deb": { "depends": ["libgtk-3-0", "libnss3", "libasound2"] }
+}
