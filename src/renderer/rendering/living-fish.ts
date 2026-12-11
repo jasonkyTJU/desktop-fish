@@ -114,7 +114,8 @@ function bodyGeometry(id: string, art: SpeciesArt): THREE.BufferGeometry {
   const rings = 72;
   const sides = 64;
   const length = art.shape === 'slender' ? 1.4 : art.shape === 'round' ? 1.15 : 1.25;
-  const height = art.shape === 'deep' ? 0.72 : art.shape === 'flowing' ? 0.59 : 0.54;
+  const height = art.shape === 'deep' ? 0.7 : art.shape === 'flowing' ? 0.56 : 0.49;
+  const thickness = art.shape === 'deep' ? 0.29 : art.shape === 'slender' ? 0.25 : 0.28;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -125,7 +126,7 @@ function bodyGeometry(id: string, art: SpeciesArt): THREE.BufferGeometry {
     const head = THREE.MathUtils.smoothstep(t, 0.65, 1);
     for (let side = 0; side <= sides; side += 1) {
       const angle = side / sides * Math.PI * 2;
-      positions.push(x, Math.cos(angle) * height * profile * (1 - head * 0.1), Math.sin(angle) * 0.4 * profile);
+      positions.push(x, Math.cos(angle) * height * profile * (1 - head * 0.1), Math.sin(angle) * thickness * profile);
       uvs.push(t, side / sides);
       if (ring < rings && side < sides) {
         const a = ring * (sides + 1) + side;
@@ -159,12 +160,12 @@ function finGeometry(points: [number, number][]): THREE.BufferGeometry {
   const curvePoints = points.map(([x, y]) => new THREE.Vector2(x, y));
   const shape = new THREE.Shape();
   shape.setFromPoints(curvePoints);
-  const geometry = new THREE.ShapeGeometry(shape, 20);
+  const geometry = new THREE.ShapeGeometry(shape, 24);
   const pos = geometry.getAttribute('position');
   for (let i = 0; i < pos.count; i += 1) {
     const x = pos.getX(i);
     const y = pos.getY(i);
-    pos.setZ(i, Math.sin(x * 4 + y * 3) * 0.028);
+    pos.setZ(i, Math.sin(x * 4 + y * 3) * 0.045 + Math.sin(y * 9) * 0.008);
   }
   geometry.computeVertexNormals();
   return geometry;
@@ -193,7 +194,7 @@ function eye(side: number): THREE.Group {
   glint.scale.setScalar(0.018);
   glint.position.set(0.02, 0.029, side * 0.068);
   group.add(eyeball, pupil, glint);
-  group.position.set(0.82, 0.16, side * 0.31);
+  group.position.set(0.82, 0.16, side * 0.245);
   return group;
 }
 
@@ -205,6 +206,18 @@ export function createLivingFish(id: string): LivingFish {
     clearcoat: 0.38, clearcoatRoughness: 0.28,
   }));
   root.add(body);
+  // Fine lateral line gives the flank a recognizable biological landmark.
+  const lateralPositions: number[] = [];
+  for (let index = 0; index < 36; index += 1) {
+    const t = index / 35;
+    const x = THREE.MathUtils.lerp(-1.02, 0.83, t);
+    const profile = Math.pow(Math.sin(Math.PI * Math.pow((x + 1.4) / 2.66, 0.72)), 0.68);
+    lateralPositions.push(x, 0.025, 0.285 * Math.max(0.15, profile));
+  }
+  const lateralGeometry = new THREE.BufferGeometry();
+  lateralGeometry.setAttribute('position', new THREE.Float32BufferAttribute(lateralPositions, 3));
+  const lateral = new THREE.Line(lateralGeometry, shared('lateral-line', () => new THREE.LineBasicMaterial({ color: '#476f62', transparent: true, opacity: 0.28 })));
+  root.add(lateral);
   // Opaque fins remain visible through every swimming phase. Thin translucent
   // fins with disabled depth writes caused disappearing tails in v0.3.0.
   const finMaterial = shared(`fin-${art.fin}`, () => new THREE.MeshPhysicalMaterial({
@@ -235,7 +248,7 @@ export function createLivingFish(id: string): LivingFish {
     const fin = new THREE.Group();
     const points: [number, number][] = [[0.16, 0], [-0.35, -0.42], [-0.48, -0.18], [-0.1, 0.07]];
     fin.add(new THREE.Mesh(finGeometry(points), finMaterial));
-    fin.position.set(0.48, -0.04, side * 0.34);
+    fin.position.set(0.48, -0.04, side * 0.265);
     fin.rotation.x = side * -0.38;
     root.add(fin);
     pectoralFins.push(fin);
@@ -244,7 +257,7 @@ export function createLivingFish(id: string): LivingFish {
   const gills: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
     const gill = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.009, 6, 32, Math.PI * 0.95), shared('gill-line', () => new THREE.MeshBasicMaterial({ color: '#314d42', transparent: true, opacity: 0.28 })));
-    gill.position.set(0.6, 0.01, side * 0.325);
+    gill.position.set(0.6, 0.01, side * 0.255);
     gill.rotation.z = Math.PI * 0.56;
     root.add(gill);
     gills.push(gill);

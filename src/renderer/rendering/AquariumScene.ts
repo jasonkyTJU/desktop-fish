@@ -138,7 +138,9 @@ export class AquariumScene {
         fish.position.y - this.height / 2,
         1.2 + (fish.position.z / this.simulation.getWorld().depth - 0.5) * 0.5,
       );
-      const facing = fish.velocity.x >= 0 ? 0 : -Math.PI;
+      const facing = Math.abs(fish.velocity.x) < 0.025
+        ? model.root.rotation.y
+        : fish.velocity.x >= 0 ? THREE.MathUtils.clamp(fish.velocity.z * 0.06, -0.16, 0.16) : -Math.PI;
       let difference = facing - model.root.rotation.y;
       difference = Math.atan2(Math.sin(difference), Math.cos(difference));
       model.root.rotation.y += difference * Math.min(1, delta * 5.5);

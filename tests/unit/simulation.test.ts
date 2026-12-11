@@ -236,6 +236,16 @@ describe('AquariumSimulation', () => {
     expect(simulation.getBottomY()).not.toBe(initialBottom);
   });
 
+  it('travels across the tank with species-specific cruising speeds', () => {
+    const simulation = new AquariumSimulation({ seed: 7, width: 28, height: 16, units: 'world' });
+    const before = simulation.getFish().map((fish) => ({ id: fish.id, x: fish.position.x, pace: fish.pace }));
+    for (let frame = 0; frame < 60 * 12; frame += 1) simulation.update(1 / 60);
+    const distances = simulation.getFish().map((fish) => Math.abs(fish.position.x - before.find((item) => item.id === fish.id)!.x));
+    expect(Math.max(...distances)).toBeGreaterThan(3);
+    const paces = simulation.getFish().map((fish) => fish.pace);
+    expect(Math.max(...paces) / Math.min(...paces)).toBeGreaterThan(2);
+  });
+
   it('stays finite and in bounds over long runs with varying frame deltas', () => {
     const simulation = new AquariumSimulation({ seed: 99 });
     for (let i = 0; i < 20_000; i += 1) {

@@ -27,6 +27,7 @@ export interface Fish {
   readonly fullness: number;
   readonly mouthOpen: number;
   readonly reactionTimer: number;
+  readonly pace: number;
 }
 
 export interface Food {
@@ -78,6 +79,11 @@ interface FishEntity {
   eatTimer: number;
   avoidTimer: number;
   sizeVariation: number;
+  pace: number;
+  heading: number;
+  cruiseTimer: number;
+  restTimer: number;
+  restDuration: number;
 }
 
 interface FoodEntity {
@@ -176,6 +182,7 @@ export class AquariumSimulation {
       fullness: fish.fullness,
       mouthOpen: fish.mouthOpen,
       reactionTimer: fish.reactionTimer,
+      pace: fish.pace,
     }));
   }
 
@@ -320,7 +327,14 @@ export class AquariumSimulation {
     if (entering) position.x = this.world.width * spawnSide;
     const direction = entering ? (spawnSide < 0.5 ? 1 : -1) : Math.cos(angle);
     const sizeVariation = 0.9 + this.random() * 0.2;
-    const speedVariation = 0.9 + this.random() * 0.2;
+    const speedVariation = 0.75 + this.random() * 0.55;
+    const paceBySpecies: Record<SpeciesId, number> = {
+      goldfish: 0.62, guppy: 1.2, neonTetra: 1.05, cardinalTetra: 0.92,
+      redNoseTetra: 0.95, zebraDanio: 1.38, tigerBarb: 1.1, blackSkirtTetra: 0.76,
+      molly: 0.66, platy: 0.7, swordtail: 1.12, betta: 0.5,
+    };
+    const pace = paceBySpecies[speciesId] * speedVariation;
+    const heading = entering ? (spawnSide < 0.5 ? 0 : Math.PI) : angle;
     const unit = this.unitScale;
     this.fish.push({
       id: `fish-${this.nextFishId++}`,
@@ -343,21 +357,30 @@ export class AquariumSimulation {
       eatTimer: 0,
       avoidTimer: 0,
       sizeVariation,
+      pace,
+      heading,
+      cruiseTimer: 6 + this.random() * 10,
+      restTimer: 4 + this.random() * 8,
+      restDuration: 0,
     });
     const fish = this.fish[this.fish.length - 1]!;
     this.chooseWanderTarget(fish);
   }
 
   private chooseWanderTarget(fish: FishEntity): void {
-    const species = SPECIES[fish.speciesId];
-    const [minimumY, maximumY] = layerRange(species);
-    const margin = Math.min(45 * this.unitScale, this.world.width * 0.08);
+    const [minimumY, maximumY] = layerRange(SPECIES[fish.speciesId]);
+    const marginX = this.world.width * 0.09;
+    const travel = this.world.width * (0.38 + this.random() * 0.42);
+    const direction = fish.heading >= -Math.PI / 2 && fish.heading <= Math.PI / 2 ? 1 : -1;
+    const targetX = direction > 0
+      ? Math.min(this.world.width - marginX, fish.position.x + travel)
+      : Math.max(marginX, fish.position.x - travel);
     fish.wanderTarget = {
-      x: margin + this.random() * Math.max(1, this.world.width - margin * 2),
-      y: Math.max(this.bottomClearance(species.size * this.unitScale), this.world.height * (minimumY + this.random() * (maximumY - minimumY))),
-      z: this.world.depth * (0.4 + this.random() * 0.18),
+      x: targetX,
+      y: Math.max(this.bottomClearance(fish.size), this.world.height * (minimumY + this.random() * (maximumY - minimumY))),
+      z: this.world.depth * (0.43 + this.random() * 0.08),
     };
-    fish.wanderTimer = 3 + this.random() * 5;
+    fish.wanderTimer = 5 + this.random() * 8;
   }
 
   private activeFood(): FoodEntity[] {
@@ -402,6 +425,12 @@ export class AquariumSimulation {
     fish.fullness = Math.max(0, fish.fullness - dt * 0.006);
     fish.mouthOpen = Math.max(0, fish.mouthOpen - dt * 4);
     fish.wanderTimer -= dt;
+    fish.restTimer -= dt;
+    if (fish.restDuration > 0) fish.restDuration = Math.max(0, fish.restDuration - dt);
+    else if (fish.restTimer <= 0 && fish.state === 'WANDER') {
+      fish.restDuration = 0.8 + this.random() * 2.2;
+      fish.restTimer = 7 + this.random() * 12;
+    }
 
     if (fish.state === 'EAT') {
       fish.eatTimer -= dt;
@@ -426,10 +455,21 @@ export class AquariumSimulation {
 
     let desired = { x: 0, y: 0, z: 0 };
     const unit = this.unitScale;
-    let desiredSpeed = species.cruiseSpeed * 0.52 * unit * (1 - fish.fullness * 0.2);
+    let desiredSpeed = species.cruiseSpeed * fish.pace * 0.5 * unit * (1 - fish.fullness * 0.15);
     if (fish.state === 'WANDER' || fish.state === 'AVOID') {
-      if (fish.wanderTimer <= 0 || distance(fish.position, fish.wanderTarget) < 30 * this.unitScale) this.chooseWanderTarget(fish);
+      const edge = Math.max(1.4, this.world.width * 0.1);
+      const nearRight = fish.position.x > this.world.width - edge;
+      const nearLeft = fish.position.x < edge;
+      if (nearRight || nearLeft) {
+        fish.heading = nearRight ? Math.PI : 0;
+        this.chooseWanderTarget(fish);
+      } else if (fish.wanderTimer <= 0 || distance(fish.position, fish.wanderTarget) < Math.max(0.45, this.world.width * 0.025)) {
+        this.chooseWanderTarget(fish);
+      }
       desired = this.direction(fish.position, fish.wanderTarget);
+      // Continue along the current heading between destinations instead of
+      // choosing a random point across the whole tank every few seconds.
+      if (fish.restDuration > 0) desiredSpeed *= 0.12;
     } else if (fish.state === 'NOTICE' || fish.state === 'SEEK') {
       const target = this.food.find((pellet) => pellet.id === fish.targetFoodId && !pellet.consumed && !pellet.dissolved);
       if (target) {
