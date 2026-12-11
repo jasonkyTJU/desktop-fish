@@ -103,10 +103,10 @@ function validDimension(value: number | undefined, fallback: number): number {
 
 function layerRange(species: Pick<Species, 'layer'>): readonly [number, number] {
   switch (species.layer) {
-    case 'top': return [0.12, 0.38];
-    case 'upper-middle': return [0.2, 0.54];
-    case 'middle': return [0.3, 0.74];
-    case 'lower-middle': return [0.48, 0.86];
+    case 'top': return [0.22, 0.46];
+    case 'upper-middle': return [0.28, 0.56];
+    case 'middle': return [0.3, 0.66];
+    case 'lower-middle': return [0.4, 0.72];
   }
 }
 
@@ -216,9 +216,8 @@ export class AquariumSimulation {
       fish.position.x *= scaleX;
       fish.position.y *= scaleY;
       fish.position.z *= scaleZ;
-      fish.velocity.x *= scaleX;
-      fish.velocity.y *= scaleY;
-      fish.velocity.z *= scaleZ;
+      // Resizing only remaps positions. Velocity is a physical rate, not a
+      // coordinate; scaling it on every ResizeObserver callback compounds speed.
       fish.wanderTarget.x = clamp(fish.wanderTarget.x * scaleX, 0, width);
       fish.wanderTarget.y = clamp(fish.wanderTarget.y * scaleY, 0, height);
       fish.wanderTarget.z *= scaleZ;
@@ -229,43 +228,39 @@ export class AquariumSimulation {
       pellet.position.x *= scaleX;
       pellet.position.y *= scaleY;
       pellet.position.z *= scaleZ;
-      pellet.velocity.x *= scaleX;
-      pellet.velocity.y *= scaleY;
-      pellet.velocity.z *= scaleZ;
       this.keepInWorld(pellet.position);
     }
   }
 
-  feed(normalizedX: number, normalizedY: number): FeedResult {
+  feed(normalizedX: number, normalizedY: number, pelletCount = 5): FeedResult {
     if (this.paused) return { ok: false, reason: 'paused' };
     if (this.fish.length === 0) return { ok: false, reason: 'empty-aquarium' };
-    if (![normalizedX, normalizedY].every((value) => Number.isFinite(value) && value >= 0 && value <= 1)) {
+    if (!Number.isFinite(normalizedX) || normalizedX < 0 || normalizedX > 1) {
       return { ok: false, reason: 'invalid-position' };
     }
     const active = this.activeFood();
-    if (active.length >= MAX_ACTIVE_FOOD) return { ok: false, reason: 'food-limit' };
+    const count = Math.floor(pelletCount);
+    if (!Number.isInteger(pelletCount) || count < 1 || count > 20) return { ok: false, reason: 'invalid-position' };
+    if (active.length + count > MAX_ACTIVE_FOOD) return { ok: false, reason: 'food-limit' };
 
-    // Keep whole handfuls of 8-12 particles; never silently add a partial feeding.
-    if (active.length + 12 > MAX_ACTIVE_FOOD) return { ok: false, reason: 'food-limit' };
-
-    const count = 8 + Math.floor(this.random() * 5);
     const centerX = normalizedX * this.world.width;
     const unit = this.unitScale;
     const foodMargin = 6 * unit;
+    const surface = this.world.height - 5 * unit;
     for (let index = 0; index < count; index += 1) {
       this.food.push({
         id: `food-${this.nextFoodId++}`,
         position: {
-          x: clamp(centerX + (this.random() - 0.5) * 70 * unit, foodMargin, Math.max(foodMargin, this.world.width - foodMargin)),
-          y: clamp((12 + normalizedY * 16 + (this.random() - 0.5) * 12) * unit, 5 * unit, this.world.height - 5 * unit),
-          z: this.world.depth * (0.25 + this.random() * 0.5),
+          x: clamp(centerX + (this.random() - 0.5) * 42 * unit, foodMargin, Math.max(foodMargin, this.world.width - foodMargin)),
+          y: surface,
+          z: this.world.depth * (0.4 + this.random() * 0.25),
         },
         age: 0,
         claimedBy: null,
         consumed: false,
         dissolved: false,
         opacity: 1,
-        velocity: { x: (this.random() - 0.5) * 7 * unit, y: (6 + this.random() * 4) * unit, z: (this.random() - 0.5) * 2 * unit },
+        velocity: { x: (this.random() - 0.5) * 2.5 * unit, y: 0, z: (this.random() - 0.5) * 0.8 * unit },
         driftPhase: this.random() * Math.PI * 2,
         cleanupTimer: 0,
       });
@@ -290,14 +285,17 @@ export class AquariumSimulation {
     const position = {
       x: this.world.width * (0.2 + this.random() * 0.6),
       y: this.world.height * (minimumY + this.random() * (maximumY - minimumY)),
-      z: this.world.depth * (0.15 + this.random() * 0.7),
+      z: this.world.depth * (0.43 + this.random() * 0.08),
     };
+    if (this.worldUnits) {
+      position.x = this.world.width * (0.18 + this.random() * 0.64);
+      position.y = this.world.height * (0.3 + this.random() * 0.48);
+    }
     const initialCount = this.fish.length;
     const entering = initialCount > 0;
     const edgeEntry = this.random() < 0.5 ? 0 : 1;
-    if (entering && !this.worldUnits) position.x = this.world.width * edgeEntry;
-    const spawnSide = this.worldUnits ? (this.spawnSerial++ % 2 === 0 ? 0.075 : 0.925) : edgeEntry;
-    if (entering && this.worldUnits) position.x = this.world.width * spawnSide;
+    const spawnSide = this.worldUnits ? (this.spawnSerial++ % 2 === 0 ? 0.14 : 0.86) : edgeEntry;
+    if (entering) position.x = this.world.width * spawnSide;
     const direction = entering ? (spawnSide < 0.5 ? 1 : -1) : Math.cos(angle);
     const sizeVariation = 0.9 + this.random() * 0.2;
     const speedVariation = 0.9 + this.random() * 0.2;
@@ -307,9 +305,9 @@ export class AquariumSimulation {
       speciesId,
       position,
       velocity: {
-        x: direction * species.cruiseSpeed * speedVariation * 0.55 * unit,
-        y: entering ? 0 : Math.sin(angle) * species.cruiseSpeed * 0.35 * unit,
-        z: (this.random() - 0.5) * species.cruiseSpeed * 0.3 * unit,
+        x: direction * species.cruiseSpeed * speedVariation * 0.3 * unit,
+        y: entering ? 0 : Math.sin(angle) * species.cruiseSpeed * 0.18 * unit,
+        z: (this.random() - 0.5) * species.cruiseSpeed * 0.15 * unit,
       },
       state: 'WANDER',
       targetFoodId: null,
@@ -335,7 +333,7 @@ export class AquariumSimulation {
     fish.wanderTarget = {
       x: margin + this.random() * Math.max(1, this.world.width - margin * 2),
       y: this.world.height * (minimumY + this.random() * (maximumY - minimumY)),
-      z: this.world.depth * (0.12 + this.random() * 0.76),
+      z: this.world.depth * (0.4 + this.random() * 0.18),
     };
     fish.wanderTimer = 3 + this.random() * 5;
   }
@@ -362,9 +360,10 @@ export class AquariumSimulation {
       if (pellet.consumed || pellet.dissolved) continue;
       pellet.age += dt;
       pellet.driftPhase += dt * 0.8;
-      pellet.position.x += (pellet.velocity.x + Math.sin(pellet.driftPhase) * 1.8 * this.unitScale) * dt;
+      pellet.position.x += (pellet.velocity.x + Math.sin(pellet.driftPhase) * 0.5 * this.unitScale) * dt;
       pellet.position.z += pellet.velocity.z * dt;
-      if (pellet.age > 0.45) pellet.position.y += pellet.velocity.y * dt;
+      // Floating pellets remain at the surface; only water current moves them sideways.
+      pellet.position.y = this.world.height - 5 * this.unitScale + Math.sin(pellet.driftPhase * 1.7) * 0.25 * this.unitScale;
       if (pellet.position.x < 5 * this.unitScale || pellet.position.x > this.world.width - 5 * this.unitScale) pellet.velocity.x *= -0.7;
       if (pellet.position.z < 4 * this.unitScale || pellet.position.z > this.world.depth - 4 * this.unitScale) pellet.velocity.z *= -0.7;
       this.keepInWorld(pellet.position);
@@ -405,7 +404,7 @@ export class AquariumSimulation {
 
     let desired = { x: 0, y: 0, z: 0 };
     const unit = this.unitScale;
-    let desiredSpeed = species.cruiseSpeed * unit * (1 - fish.fullness * 0.2);
+    let desiredSpeed = species.cruiseSpeed * 0.52 * unit * (1 - fish.fullness * 0.2);
     if (fish.state === 'WANDER' || fish.state === 'AVOID') {
       if (fish.wanderTimer <= 0 || distance(fish.position, fish.wanderTarget) < 30 * this.unitScale) this.chooseWanderTarget(fish);
       desired = this.direction(fish.position, fish.wanderTarget);
@@ -414,7 +413,7 @@ export class AquariumSimulation {
       if (target) {
         desired = this.direction(fish.position, target.position);
         if (fish.state === 'NOTICE') desiredSpeed *= 0.55;
-        else desiredSpeed = species.maxSpeed * unit * (0.78 + (1 - fish.fullness) * 0.22);
+        else desiredSpeed = species.maxSpeed * 0.72 * unit * (0.78 + (1 - fish.fullness) * 0.22);
       }
     } else {
       desiredSpeed *= 0.15;
@@ -446,8 +445,8 @@ export class AquariumSimulation {
     fish.velocity.z += change.z * factor;
 
     const velocityLength = Math.hypot(fish.velocity.x, fish.velocity.y, fish.velocity.z);
-    if (velocityLength > species.maxSpeed * this.unitScale) {
-      const ratio = species.maxSpeed * this.unitScale / velocityLength;
+    if (velocityLength > species.maxSpeed * 0.75 * this.unitScale) {
+      const ratio = species.maxSpeed * 0.75 * this.unitScale / velocityLength;
       fish.velocity.x *= ratio;
       fish.velocity.y *= ratio;
       fish.velocity.z *= ratio;
@@ -511,7 +510,10 @@ export class AquariumSimulation {
 
   private findFood(fish: FishEntity): FoodEntity | undefined {
     const species = SPECIES[fish.speciesId];
-    const perception = species.perceptionRange * this.unitScale * (1 - fish.fullness * 0.35);
+    const perception = species.perceptionRange * this.unitScale * (1 - fish.fullness * 0.35)
+      + this.world.height * 1.8;
+    // Surface scent/wave cues extend vertically; the horizontal cone below
+    // still prevents all fish from snapping toward a pellet simultaneously.
     const velocityLength = Math.hypot(fish.velocity.x, fish.velocity.y, fish.velocity.z);
     let best: FoodEntity | undefined;
     let bestScore = Number.POSITIVE_INFINITY;

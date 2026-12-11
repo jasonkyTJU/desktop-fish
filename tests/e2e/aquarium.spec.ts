@@ -10,15 +10,16 @@ test('启动、选鱼、定点喂食、暂停与配置恢复', async ({ page }) 
 
   await page.getByTitle('选择鱼儿').click();
   await expect(page.locator('.species-row')).toHaveCount(12);
-  await page.getByRole('button', { name: '增加金鱼', exact: true }).click();
-  await expect(page.getByLabel('金鱼数量', { exact: true })).toHaveText('1');
+  await page.getByLabel('金鱼数量', { exact: true }).fill('0');
+  await expect(page.getByLabel('金鱼数量', { exact: true })).toHaveValue('0');
+  await page.getByLabel('金鱼数量', { exact: true }).fill('1');
+  await expect(page.getByLabel('金鱼数量', { exact: true })).toHaveValue('1');
   await page.getByRole('button', { name: '关闭选鱼面板' }).click();
 
-  await page.getByTitle('喂食 (F)').click();
-  await page.getByTestId('aquarium').click({ position: { x: 550, y: 250 } });
-  await expect(page.getByRole('status')).toContainText('开饭啦');
+  await page.getByRole('button', { name: /喂食 · \d+ 粒/ }).click();
+  await expect(page.getByRole('status')).toContainText('已从水面撒下 5 粒鱼食');
   await page.getByTitle('暂停 / 继续 (空格)').click();
-  await expect(page.getByTitle('喂食 (F)')).toBeDisabled();
+  await expect(page.getByRole('button', { name: /喂食 · \d+ 粒/ })).toBeDisabled();
 
   await page.waitForTimeout(600);
   await page.reload();
@@ -36,6 +37,12 @@ test('小窗口、设置、清空鱼群与空缸提示', async ({ page }) => {
   await page.getByTitle('设置').click();
   await page.getByRole('button', { name: '低', exact: true }).click();
   await expect(page.getByRole('button', { name: '低', exact: true })).toHaveClass('selected');
+  await page.getByLabel('每次投喂粒数', { exact: true }).fill('1');
+  await expect(page.getByLabel('每次投喂粒数', { exact: true })).toHaveValue('1');
+  await page.getByLabel('每次投喂粒数', { exact: true }).fill('20');
+  await expect(page.getByLabel('每次投喂粒数', { exact: true })).toHaveValue('20');
+  await expect(page.getByTitle('从水面投喂 20 粒鱼食 (F)', { exact: true })).toBeVisible();
+  await page.getByLabel('每次投喂粒数', { exact: true }).fill('5');
   await page.keyboard.press('Escape');
   await page.getByTitle('选择鱼儿').click();
   await page.getByRole('button', { name: '清空鱼群' }).click();
@@ -44,5 +51,5 @@ test('小窗口、设置、清空鱼群与空缸提示', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '鱼缸空空的' })).toBeVisible();
   await page.getByRole('button', { name: '添加鱼儿' }).click();
   await page.getByRole('button', { name: '增加金鱼', exact: true }).click();
-  await expect(page.getByLabel('金鱼数量', { exact: true })).toHaveText('1');
+  await expect(page.getByLabel('金鱼数量', { exact: true })).toHaveValue('1');
 });

@@ -24,9 +24,8 @@ try {
   await page.getByRole('button', { name: '增加金鱼', exact: true }).click();
   await expect(page.locator('.count-badge')).toHaveText('9');
   await page.getByRole('button', { name: '关闭选鱼面板' }).click();
-  await page.getByTitle('喂食 (F)').click();
-  await page.getByTestId('aquarium').click({ position: { x: 480, y: 210 } });
-  await expect(page.getByRole('status')).toContainText('开饭啦');
+  await page.getByRole('button', { name: /喂食 · \d+ 粒/ }).click();
+  await expect(page.getByRole('status')).toContainText('已从水面撒下 5 粒鱼食');
   await application.close();
 
   const saved = JSON.parse(readFileSync(join(configHome, 'desktop-fish/config.json'), 'utf8')) as { fish: { goldfish: number } };

@@ -9,6 +9,7 @@ export interface DesktopApi {
   flushConfig(): Promise<boolean>;
   window(command: WindowCommand): Promise<void>;
   setAlwaysOnTop(enabled: boolean): Promise<void>;
+  resizeWindow(width: number, height: number): Promise<void>;
   onVisibilityChange(callback: (hidden: boolean) => void): () => void;
   onConfigNotice(callback: (message: string) => void): () => void;}
 

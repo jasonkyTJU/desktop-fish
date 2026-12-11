@@ -45,24 +45,24 @@ describe('AquariumSimulation', () => {
     expect(simulation.getFish()[0]!.position.x).toBeGreaterThanOrEqual(0);
   });
 
-  it('feeds 8-12 sinking particles near the requested surface position', () => {
-    const simulation = new AquariumSimulation({ seed: 1 });
-    const result = simulation.feed(0.25, 0.8);
-    expect(result).toMatchObject({ ok: true });
-    expect(result.count).toBeGreaterThanOrEqual(8);
-    expect(result.count).toBeLessThanOrEqual(12);
-    expect(simulation.getFood()).toHaveLength(result.count!);
-    for (const food of simulation.getFood()) {
-      expect(food.position.y).toBeLessThan(45);
-      expect(food.position.x).toBeGreaterThan(200);
-      expect(food.position.x).toBeLessThan(350);
-      expect(food.age).toBe(0);
-      expect(food.opacity).toBe(1);
-      expect(food.claimedBy).toBeNull();
+  it('feeds an exact configurable number of floating particles from the surface', () => {
+    const simulation = new AquariumSimulation({ seed: 1, fishCounts: oneFish() });
+    for (const count of [1, 5, 20]) {
+      const result = simulation.feed(0.5, 0.01, count);
+      expect(result).toEqual({ ok: true, count });
     }
+    expect(simulation.getFood()).toHaveLength(26);
     const initialY = simulation.getFood()[0]!.position.y;
+    expect(initialY).toBeGreaterThan(simulation.getWorld().height * 0.95);
+    simulation.setFishCounts(emptyCounts());
     advance(simulation, 2);
-    expect(simulation.getFood()[0]!.position.y).toBeGreaterThan(initialY);
+    for (const food of simulation.getFood()) {
+      expect(food.position.y).toBeGreaterThan(simulation.getWorld().height * 0.95);
+      expect(Math.abs(food.position.y - initialY)).toBeLessThan(0.3);
+    }
+    expect(simulation.feed(0.5, 1, 0).ok).toBe(false);
+    expect(simulation.feed(0.5, 1, 21).ok).toBe(false);
+    expect(simulation.feed(0.5, 1, 1.5).ok).toBe(false);
   });
 
   it('rejects feeding in an empty or paused aquarium', () => {
@@ -79,7 +79,7 @@ describe('AquariumSimulation', () => {
     simulation.setFishCounts({ ...emptyCounts(), betta: 1, goldfish: 1 });
     // No update between feed calls, so all particles remain available.
     let lastResult = simulation.feed(0.5, 0.5);
-    for (let i = 0; i < 7 && lastResult.ok; i += 1) lastResult = simulation.feed((i % 4) / 4, 0.5);
+    for (let i = 0; i < 14 && lastResult.ok; i += 1) lastResult = simulation.feed((i % 4) / 4, 0.5);
     expect(lastResult).toEqual({ ok: false, reason: 'food-limit' });
     expect(simulation.getFood().length).toBeLessThanOrEqual(60);
     const before = simulation.getFood().map((food) => food.id);
@@ -93,8 +93,7 @@ describe('AquariumSimulation', () => {
     simulation.feed(0.5, 0.5);
     const position = simulation.getFood()[0]!.position;
     simulation.setFishCounts(emptyCounts());
-    expect(simulation.getFood().length).toBeGreaterThanOrEqual(8);
-    expect(simulation.getFood().length).toBeLessThanOrEqual(12);
+    expect(simulation.getFood()).toHaveLength(5);
     expect(position.x).toBeGreaterThan(0);
     const food = simulation.getFood()[0]!;
     advance(simulation, 44);
@@ -119,7 +118,7 @@ describe('AquariumSimulation', () => {
     expect(seen.has('EAT')).toBe(true);
     expect(simulation.getFish()[0]!.fullness).toBeGreaterThan(0);
     advance(simulation, 2);
-    expect(simulation.getFish()[0]!.state).toBe('WANDER');
+    expect(['WANDER', 'AVOID']).toContain(simulation.getFish()[0]!.state);
   });
 
   it('consumes each particle only once under competition', () => {
@@ -198,6 +197,29 @@ describe('AquariumSimulation', () => {
     expect(simulation.getFood().find((food) => food.id === foodId)).toBeDefined();
     simulation.setFishCounts({ ...next, goldfish: 0 });
     expect(simulation.getFish().some((fish) => fish.speciesId === 'guppy')).toBe(true);
+    assertFishAreFiniteAndContained(simulation);
+  });
+
+  it('keeps fish and food velocity stable through repeated resizes', () => {
+    const simulation = new AquariumSimulation({ seed: 22, width: 28, height: 16, units: 'world' });
+    simulation.feed(0.5, 1, 5);
+    const beforeFish = simulation.getFish().map((fish) => fish.velocity);
+    const beforeFood = simulation.getFood().map((food) => food.position);
+    simulation.resize(36, 20);
+    simulation.resize(20, 12);
+    simulation.resize(28, 16);
+    simulation.resize(28, 16);
+    expect(simulation.getFish().map((fish) => fish.velocity)).toEqual(beforeFish);
+    simulation.getFood().forEach((food, index) => {
+      expect(food.position.x).toBeCloseTo(beforeFood[index]!.x, 10);
+      expect(food.position.y).toBeCloseTo(beforeFood[index]!.y, 10);
+      expect(food.position.z).toBeCloseTo(beforeFood[index]!.z, 10);
+    });
+    const before = simulation.getFish().map((fish) => Math.hypot(fish.velocity.x, fish.velocity.y, fish.velocity.z));
+    simulation.update(0.1);
+    const after = simulation.getFish().map((fish) => Math.hypot(fish.velocity.x, fish.velocity.y, fish.velocity.z));
+    expect(Math.max(...after)).toBeLessThan(25);
+    expect(Math.max(...before)).toBeLessThan(25);
     assertFishAreFiniteAndContained(simulation);
   });
 

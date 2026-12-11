@@ -29,6 +29,7 @@ export interface AppConfig {
     toolbarVisible: boolean;
     alwaysOnTop: boolean;
   };
+  feeding: { pelletCount: number };
 }
 
 export const DEFAULT_CONFIG: Readonly<AppConfig> = {
@@ -38,6 +39,7 @@ export const DEFAULT_CONFIG: Readonly<AppConfig> = {
   window: { width: 1100, height: 720, x: 120, y: 80, maximized: false },
   graphics: { quality: 'high', fpsLimit: 60 },
   ui: { toolbarVisible: true, alwaysOnTop: false },
+  feeding: { pelletCount: 5 },
 }
 
 /** Backwards-compatible internal alias used by storage adapters. */
@@ -96,6 +98,11 @@ export function sanitizeConfig(input: unknown): AppConfig {
     ui: {
       toolbarVisible: typeof uiInput?.toolbarVisible === 'boolean' ? uiInput.toolbarVisible : defaults.ui.toolbarVisible,
       alwaysOnTop: typeof uiInput?.alwaysOnTop === 'boolean' ? uiInput.alwaysOnTop : defaults.ui.alwaysOnTop,
+    },
+    feeding: {
+      pelletCount: Number.isInteger(record(root?.feeding)?.pelletCount)
+        ? finiteNumber(record(root?.feeding)?.pelletCount, 5, 1, 20)
+        : 5,
     },
   };
 }

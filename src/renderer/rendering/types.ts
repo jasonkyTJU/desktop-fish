@@ -14,6 +14,7 @@ export interface FishView {
 export interface FoodView {
   id: string;
   position: Vec3Like;
+  age: number;
   opacity: number;
 }
 
@@ -21,6 +22,7 @@ export interface SimulationView {
   getFish(): readonly FishView[];
   getFood(): readonly FoodView[];
   resize(width: number, height: number): void;
+  getWorld(): { width: number; height: number; depth: number };
   update(delta: number): void;
 }
 

@@ -8,6 +8,7 @@ const api: DesktopApi = {
   flushConfig: () => ipcRenderer.invoke('config:flush'),
   window: (command: WindowCommand) => ipcRenderer.invoke('window:command', command),
   setAlwaysOnTop: (enabled: boolean) => ipcRenderer.invoke('window:always-on-top', enabled),
+  resizeWindow: (width: number, height: number) => ipcRenderer.invoke('window:resize', width, height),
   onVisibilityChange: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, hidden: boolean) => callback(hidden);
     ipcRenderer.on('window:visibility', listener);

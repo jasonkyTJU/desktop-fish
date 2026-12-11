@@ -12,6 +12,7 @@ const configPath = join(configDirectory, 'config.json');
 let mainWindow: BrowserWindow | null = null;
 let saveTimer: NodeJS.Timeout | undefined;
 let latestConfig: AppConfig | undefined;
+let startupNotice = '';
 
 function visibleBounds(config: AppConfig): AppConfig['window'] {
   const fallback = { ...config.window };
@@ -41,7 +42,7 @@ async function readStoredConfig(): Promise<AppConfig> {
     try {
       const backup = `${configPath}.corrupt-${Date.now()}`;
       if (existsSync(configPath)) await copyFile(configPath, backup);
-      mainWindow?.webContents.send('config:notice', '配置文件无法读取，已保留备份并恢复默认设置。');
+      startupNotice = '配置文件无法读取，已保留备份并恢复默认设置。';
     } catch { /* A read-only config directory must not block startup. */ }
     console.error('Failed to read Desktop Fish config:', error);
     return sanitizeConfig({});
@@ -104,6 +105,14 @@ function registerIpc(): void {
   ipcMain.handle('window:always-on-top', (_event, enabled: boolean) => {
     mainWindow?.setAlwaysOnTop(enabled === true);
   });
+  ipcMain.handle('window:resize', (_event, width: unknown, height: unknown) => {
+    if (!mainWindow || typeof width !== 'number' || typeof height !== 'number') return;
+    const area = screen.getDisplayMatching(mainWindow.getBounds()).workArea;
+    const safeWidth = Math.round(Math.max(480, Math.min(width, area.width)));
+    const safeHeight = Math.round(Math.max(320, Math.min(height, area.height)));
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    mainWindow.setSize(safeWidth, safeHeight, true);
+  });
 }
 
 async function createWindow(): Promise<void> {
@@ -131,6 +140,11 @@ async function createWindow(): Promise<void> {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.webContents.once('did-finish-load', () => {
+    if (startupNotice) mainWindow?.webContents.send('config:notice', startupNotice);
+    startupNotice = '';
+  });
+  mainWindow.setAlwaysOnTop(config.ui.alwaysOnTop);
   mainWindow.on('resize', () => mainWindow && captureWindow(mainWindow));
   mainWindow.on('move', () => mainWindow && captureWindow(mainWindow));
   mainWindow.on('maximize', () => mainWindow && captureWindow(mainWindow));

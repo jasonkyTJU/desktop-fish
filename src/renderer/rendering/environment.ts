@@ -45,9 +45,17 @@ function plant(group: THREE.Group, x: number, height: number, color: string, see
     for (let leafIndex = 1; leafIndex <= 3; leafIndex += 1) {
       const leafShape = new THREE.Shape();
       leafShape.moveTo(0, 0);
-      leafShape.quadraticCurveTo(0.35, 0.28, 0.15, 0.85);
-      leafShape.quadraticCurveTo(-0.1, 0.48, 0, 0);
-      const leaf = new THREE.Mesh(new THREE.ShapeGeometry(leafShape), material);
+      leafShape.quadraticCurveTo(0.28, 0.24, 0.12, 0.85);
+      leafShape.quadraticCurveTo(-0.16, 0.48, 0, 0);
+      const leafGeometry = new THREE.ShapeGeometry(leafShape, 10);
+      const positions = leafGeometry.getAttribute('position');
+      for (let vertex = 0; vertex < positions.count; vertex += 1) {
+        const y = positions.getY(vertex);
+        positions.setZ(vertex, Math.sin(y * Math.PI) * 0.16);
+        positions.setX(vertex, positions.getX(vertex) + Math.sin(y * 2.2) * 0.09);
+      }
+      leafGeometry.computeVertexNormals();
+      const leaf = new THREE.Mesh(leafGeometry, material);
       leaf.position.copy(curve.getPoint(leafIndex / 4));
       leaf.rotation.z = (index + leafIndex) % 2 === 0 ? -0.9 : 0.9;
       leaf.scale.setScalar(0.7 + leafHeight * 0.1);
@@ -84,8 +92,16 @@ export function createEnvironment(scene: THREE.Scene): Environment {
   backdrop.position.set(0, 0, -8);
   root.add(backdrop);
 
+  const sandGeometry = new THREE.PlaneGeometry(100, 25, 100, 32);
+  const sandPositions = sandGeometry.getAttribute('position');
+  for (let index = 0; index < sandPositions.count; index += 1) {
+    const x = sandPositions.getX(index);
+    const y = sandPositions.getY(index);
+    sandPositions.setZ(index, Math.sin(x * 1.6 + y * 0.45) * 0.055 + Math.sin(y * 3.2) * 0.035);
+  }
+  sandGeometry.computeVertexNormals();
   const sand = new THREE.Mesh(
-    new THREE.PlaneGeometry(100, 25, 40, 15),
+    sandGeometry,
     new THREE.MeshStandardMaterial({ map: sandTexture(), color: '#e1d6ae', roughness: 0.94, side: THREE.DoubleSide }),
   );
   sand.rotation.x = -Math.PI / 2 + 0.38;
