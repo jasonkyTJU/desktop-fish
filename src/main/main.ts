@@ -127,6 +127,7 @@ async function createWindow(): Promise<void> {
     y: bounds.y,
     minWidth: 240,
     minHeight: 180,
+    frame: false,
     show: false,
     backgroundColor: '#c6e9e4',
     autoHideMenuBar: true,

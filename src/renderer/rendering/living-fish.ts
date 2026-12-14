@@ -21,6 +21,9 @@ interface FishShape {
   tailPositions: THREE.BufferAttribute;
   tailBase: Float32Array;
   tailReach: Float32Array;
+  tailRayPositions: THREE.BufferAttribute;
+  tailRayBase: Float32Array;
+  tailRayReach: Float32Array;
   lateralLines: THREE.BufferAttribute[];
   lateralBases: Float32Array[];
   pectoralFins: THREE.Group[];
@@ -72,19 +75,19 @@ const speciesTurnRate: Record<string, number> = {
   molly: 2, platy: 2.3, swordtail: 3, betta: 1.7, default: 2.8,
 };
 const swimGaits: Record<string, SwimGait> = {
-  goldfish: { frequency: 0.95, speedGain: 1.15, bodyWave: 0.033, waveGain: 0.038, tailSwing: 0.18, tailGain: 0.18, pectoralRate: 0.62 },
-  guppy: { frequency: 1.3, speedGain: 1.45, bodyWave: 0.026, waveGain: 0.032, tailSwing: 0.2, tailGain: 0.2, pectoralRate: 0.74 },
-  neonTetra: { frequency: 1.65, speedGain: 1.55, bodyWave: 0.021, waveGain: 0.026, tailSwing: 0.16, tailGain: 0.17, pectoralRate: 0.82 },
-  cardinalTetra: { frequency: 1.5, speedGain: 1.45, bodyWave: 0.023, waveGain: 0.028, tailSwing: 0.17, tailGain: 0.17, pectoralRate: 0.78 },
-  redNoseTetra: { frequency: 1.5, speedGain: 1.4, bodyWave: 0.023, waveGain: 0.028, tailSwing: 0.17, tailGain: 0.17, pectoralRate: 0.78 },
-  zebraDanio: { frequency: 1.8, speedGain: 1.65, bodyWave: 0.02, waveGain: 0.027, tailSwing: 0.16, tailGain: 0.18, pectoralRate: 0.88 },
-  tigerBarb: { frequency: 1.3, speedGain: 1.3, bodyWave: 0.026, waveGain: 0.032, tailSwing: 0.18, tailGain: 0.18, pectoralRate: 0.7 },
-  blackSkirtTetra: { frequency: 1.05, speedGain: 1.05, bodyWave: 0.027, waveGain: 0.03, tailSwing: 0.14, tailGain: 0.13, pectoralRate: 0.58 },
-  molly: { frequency: 0.95, speedGain: 0.95, bodyWave: 0.025, waveGain: 0.028, tailSwing: 0.14, tailGain: 0.13, pectoralRate: 0.58 },
-  platy: { frequency: 1.05, speedGain: 1.05, bodyWave: 0.026, waveGain: 0.03, tailSwing: 0.15, tailGain: 0.14, pectoralRate: 0.62 },
-  swordtail: { frequency: 1.4, speedGain: 1.4, bodyWave: 0.023, waveGain: 0.03, tailSwing: 0.19, tailGain: 0.18, pectoralRate: 0.74 },
-  betta: { frequency: 0.72, speedGain: 0.72, bodyWave: 0.018, waveGain: 0.022, tailSwing: 0.12, tailGain: 0.1, pectoralRate: 0.46 },
-  default: { frequency: 1.3, speedGain: 1.2, bodyWave: 0.025, waveGain: 0.03, tailSwing: 0.17, tailGain: 0.16, pectoralRate: 0.68 },
+  goldfish: { frequency: 0.92, speedGain: 1.08, bodyWave: 0.052, waveGain: 0.058, tailSwing: 0.21, tailGain: 0.21, pectoralRate: 0.62 },
+  guppy: { frequency: 1.22, speedGain: 1.35, bodyWave: 0.042, waveGain: 0.048, tailSwing: 0.23, tailGain: 0.22, pectoralRate: 0.74 },
+  neonTetra: { frequency: 1.52, speedGain: 1.42, bodyWave: 0.034, waveGain: 0.042, tailSwing: 0.18, tailGain: 0.19, pectoralRate: 0.82 },
+  cardinalTetra: { frequency: 1.42, speedGain: 1.35, bodyWave: 0.036, waveGain: 0.044, tailSwing: 0.19, tailGain: 0.19, pectoralRate: 0.78 },
+  redNoseTetra: { frequency: 1.42, speedGain: 1.32, bodyWave: 0.036, waveGain: 0.044, tailSwing: 0.19, tailGain: 0.19, pectoralRate: 0.78 },
+  zebraDanio: { frequency: 1.68, speedGain: 1.52, bodyWave: 0.033, waveGain: 0.042, tailSwing: 0.18, tailGain: 0.2, pectoralRate: 0.88 },
+  tigerBarb: { frequency: 1.24, speedGain: 1.24, bodyWave: 0.042, waveGain: 0.048, tailSwing: 0.2, tailGain: 0.2, pectoralRate: 0.7 },
+  blackSkirtTetra: { frequency: 1.0, speedGain: 1.0, bodyWave: 0.042, waveGain: 0.046, tailSwing: 0.16, tailGain: 0.15, pectoralRate: 0.58 },
+  molly: { frequency: 0.92, speedGain: 0.92, bodyWave: 0.04, waveGain: 0.044, tailSwing: 0.16, tailGain: 0.15, pectoralRate: 0.58 },
+  platy: { frequency: 1.02, speedGain: 1.0, bodyWave: 0.042, waveGain: 0.046, tailSwing: 0.17, tailGain: 0.16, pectoralRate: 0.62 },
+  swordtail: { frequency: 1.32, speedGain: 1.32, bodyWave: 0.038, waveGain: 0.046, tailSwing: 0.22, tailGain: 0.2, pectoralRate: 0.74 },
+  betta: { frequency: 0.68, speedGain: 0.68, bodyWave: 0.032, waveGain: 0.038, tailSwing: 0.15, tailGain: 0.13, pectoralRate: 0.46 },
+  default: { frequency: 1.22, speedGain: 1.15, bodyWave: 0.04, waveGain: 0.046, tailSwing: 0.19, tailGain: 0.18, pectoralRate: 0.68 },
 };
 
 function shared<T extends THREE.Material>(key: string, factory: () => T): T {
@@ -503,7 +506,8 @@ export function createLivingFish(id: string): LivingFish {
   const tailPoints = tailOutline(id, tailLength, tailHeight);
   const tailFin = new THREE.Mesh(finGeometry(tailPoints, art.body, art.fin), finMaterial);
   tailFin.material.side = THREE.DoubleSide;
-  tail.add(tailFin, finRays(tailPoints, art.body));
+  const tailRays = finRays(tailPoints, art.body);
+  tail.add(tailFin, tailRays);
   root.add(tail);
 
   const dorsalHeight = id === 'betta' ? 0.64 : id === 'blackSkirtTetra' ? 0.46 : id === 'goldfish' ? 0.36 : id === 'guppy' ? 0.34 : 0.26;
@@ -616,7 +620,7 @@ export function createLivingFish(id: string): LivingFish {
   for (let i = 0; i < bodyAttr.count; i += 1) {
     const rear = THREE.MathUtils.clamp((1.25 - bodyBase[i * 3]!) / 2.5, 0, 1);
     bodyRear[i] = rear;
-    bodyEnvelope[i] = 0.13 + Math.pow(rear, 1.8) * 1.35;
+    bodyEnvelope[i] = 0.04 + Math.pow(rear, 1.55) * 1.55;
   }
 
   const tailAttr = tailFin.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -624,6 +628,12 @@ export function createLivingFish(id: string): LivingFish {
   const tailReach = new Float32Array(tailAttr.count);
   for (let i = 0; i < tailAttr.count; i += 1) {
     tailReach[i] = THREE.MathUtils.clamp(-tailBase[i * 3]! / 0.95, 0, 1);
+  }
+  const tailRayAttr = tailRays.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const tailRayBase = new Float32Array(tailRayAttr.array);
+  const tailRayReach = new Float32Array(tailRayAttr.count);
+  for (let i = 0; i < tailRayAttr.count; i += 1) {
+    tailRayReach[i] = THREE.MathUtils.clamp(-tailRayBase[i * 3]! / 0.95, 0, 1);
   }
 
   const dorsalAttr = dorsal.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -655,6 +665,9 @@ export function createLivingFish(id: string): LivingFish {
   const shape: FishShape = {
     positions: bodyAttr,
     base: bodyBase,
+    tailRayPositions: tailRayAttr,
+    tailRayBase,
+    tailRayReach,
     bodyRear,
     bodyEnvelope,
     tail,
@@ -718,8 +731,8 @@ export function createLivingFish(id: string): LivingFish {
       const turnCurve = shape.turning * 0.28;
       const bodyBendAt = (x: number): number => {
         const rear = THREE.MathUtils.clamp((1.25 - x) / 2.5, 0, 1);
-        const envelope = 0.13 + Math.pow(rear, 1.8) * 1.35;
-        return Math.sin(shape.phase - rear * 3.7) * amplitude * envelope + turnCurve * rear * rear;
+        const envelope = 0.04 + Math.pow(rear, 1.55) * 1.55;
+        return Math.sin(shape.phase - rear * 4.35) * amplitude * envelope + turnCurve * rear * rear;
       };
       shape.previousVx = fish.velocity.x;
       shape.previousVz = fish.velocity.z;
@@ -727,9 +740,9 @@ export function createLivingFish(id: string): LivingFish {
         const offset = index * 3;
         const rear = shape.bodyRear[index]!;
         const envelope = shape.bodyEnvelope[index]!;
-        const wave = Math.sin(shape.phase - rear * 3.7);
+        const wave = Math.sin(shape.phase - rear * 4.35);
         shape.positions.array[offset + 2] = shape.base[offset + 2]! + wave * amplitude * envelope + turnCurve * rear * rear;
-        shape.positions.array[offset + 1] = shape.base[offset + 1]! + Math.sin(shape.phase * 0.5 - rear * 2) * amplitude * 0.08 * rear;
+        shape.positions.array[offset + 1] = shape.base[offset + 1]! + Math.sin(shape.phase * 0.5 - rear * 2.2) * amplitude * 0.07 * rear;
       }
       shape.positions.needsUpdate = true;
       shape.lateralLines.forEach((line, lineIndex) => {
@@ -741,7 +754,7 @@ export function createLivingFish(id: string): LivingFish {
         }
         line.needsUpdate = true;
       });
-      const tailBeat = Math.sin(shape.phase - 1.2);
+      const tailBeat = Math.sin(shape.phase - 1.35);
       const turnPower = Math.abs(shape.turning);
       shape.tail.position.z = bodyBendAt(shape.tail.position.x);
       shape.tail.rotation.y = tailBeat * (gait.tailSwing + speedFactor * gait.tailGain) * (1 + turnPower * 0.65) + shape.turning * 0.22;
@@ -749,9 +762,15 @@ export function createLivingFish(id: string): LivingFish {
       for (let index = 0; index < shape.tailPositions.count; index += 1) {
         const offset = index * 3;
         const reach = shape.tailReach[index]!;
-        shape.tailPositions.array[offset + 2] = shape.tailBase[offset + 2]! + Math.sin(shape.phase - 1.2 + reach * 0.7) * amplitude * reach * 0.34 + shape.turning * reach * 0.025;
+        shape.tailPositions.array[offset + 2] = shape.tailBase[offset + 2]! + Math.sin(shape.phase - 1.35 - reach * 1.45) * amplitude * reach * 0.85 + shape.turning * reach * 0.05;
       }
       shape.tailPositions.needsUpdate = true;
+      for (let index = 0; index < shape.tailRayPositions.count; index += 1) {
+        const offset = index * 3;
+        const reach = shape.tailRayReach[index]!;
+        shape.tailRayPositions.array[offset + 2] = shape.tailRayBase[offset + 2]! + Math.sin(shape.phase - 1.35 - reach * 1.45) * amplitude * reach * 0.85 + shape.turning * reach * 0.05;
+      }
+      shape.tailRayPositions.needsUpdate = true;
       for (let index = 0; index < shape.dorsalPositions.count; index += 1) {
         const offset = index * 3;
         const heightRatio = shape.dorsalWeights[index]!;
@@ -809,7 +828,12 @@ export function createLivingFish(id: string): LivingFish {
         fin.rotation.y = finBeat * 0.2 - shape.turning * 0.055;
         fin.rotation.z = finBeat * 0.08;
       });
-      root.rotation.x = THREE.MathUtils.damp(root.rotation.x, -shape.turning * 0.22, 4.2, dt);
+      root.rotation.x = THREE.MathUtils.damp(
+        root.rotation.x,
+        -shape.turning * 0.22 + Math.sin(shape.phase - 0.5) * 0.025 * (0.4 + speedFactor * 0.6),
+        4.2,
+        dt,
+      );
       const mouthOpen = fish.mouthOpen > 0 ? 1 + fish.mouthOpen * 1.9 : 0.9 + Math.sin(shape.phase * 0.18) * 0.1;
       shape.mouth.scale.set(1, mouthOpen, mouthOpen);
       shape.gills.forEach((gill) => { gill.scale.setScalar(1 + Math.sin(shape.phase * 0.35) * 0.035); });

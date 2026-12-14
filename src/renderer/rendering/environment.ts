@@ -108,7 +108,7 @@ export function createEnvironment(scene: THREE.Scene): Environment {
     sandGeometry,
     new THREE.MeshStandardMaterial({ map: sandTexture(), color: '#e1d6ae', roughness: 0.94, side: THREE.DoubleSide }),
   );
-  sand.rotation.x = -Math.PI / 2 + 0.38;
+  sand.rotation.x = -Math.PI / 2 + 0.16;
   sand.position.set(0, SAND_BOTTOM_Y, 0);
   root.add(sand);
 
@@ -130,7 +130,7 @@ export function createEnvironment(scene: THREE.Scene): Environment {
         }`,
     }),
   );
-  caustics.rotation.x = -Math.PI / 2 + 0.38;
+  caustics.rotation.x = -Math.PI / 2 + 0.16;
   caustics.position.set(0, SAND_BOTTOM_Y + 0.04, 0);
   root.add(caustics);
 

@@ -366,7 +366,7 @@ describe('AquariumSimulation', () => {
   it('keeps fish above the visible sand band', () => {
     const simulation = new AquariumSimulation({ seed: 97, width: 28, height: 16, units: 'world' });
     const world = simulation.getWorld();
-    expect(simulation.getFishFloorY(simulation.getFish()[0]!)).toBeGreaterThan(world.height * 0.43);
+    expect(simulation.getFishFloorY(simulation.getFish()[0]!)).toBeGreaterThan(world.height * 0.19);
     for (let frame = 0; frame < 60 * 20; frame += 1) {
       simulation.update(1 / 60);
       for (const fish of simulation.getFish()) {

@@ -36,8 +36,34 @@ export function App() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [desktopHidden, setDesktopHidden] = useState(false);
+  const [quietVisible, setQuietVisible] = useState(true);
+  const quietTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const resizeState = useRef<{ x: number; y: number; width: number; height: number; pointerId: number } | null>(null);
   const total = countFish(config.fish);
+
+  useEffect(() => {
+    const reveal = () => {
+      setQuietVisible(true);
+      clearTimeout(quietTimer.current);
+      quietTimer.current = setTimeout(() => setQuietVisible(false), 3000);
+    };
+    const hide = () => {
+      clearTimeout(quietTimer.current);
+      setQuietVisible(false);
+    };
+    reveal();
+    window.addEventListener('pointermove', reveal);
+    window.addEventListener('mousemove', reveal);
+    window.addEventListener('pointerdown', reveal);
+    document.addEventListener('mouseleave', hide);
+    return () => {
+      clearTimeout(quietTimer.current);
+      window.removeEventListener('pointermove', reveal);
+      window.removeEventListener('mousemove', reveal);
+      window.removeEventListener('pointerdown', reveal);
+      document.removeEventListener('mouseleave', hide);
+    };
+  }, []);
 
   useEffect(() => { configRef.current = config; }, [config]);
 
@@ -141,7 +167,6 @@ export function App() {
     setConfig(next); setConfirmReset(false); setNotice('已恢复默认鱼缸。');
   };
 
-  const fishCountLabel = `${total} 条鱼 · ${SPECIES_IDS.filter((item) => config.fish[item] > 0).length} 个品种`;
   const resizeTank = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (!window.desktop) return;
     resizeState.current = { x: event.clientX, y: event.clientY, width: window.innerWidth, height: window.innerHeight, pointerId: event.pointerId };
@@ -154,7 +179,7 @@ export function App() {
     void window.desktop.resizeWindow(start.width + event.clientX - start.x, start.height + event.clientY - start.y);
   };
   const endTankResize = () => { resizeState.current = null; };
-  return <main className={`app ${config.ui.toolbarVisible ? '' : 'toolbar-hidden'}`}>
+  return <main className={`app ${config.ui.toolbarVisible ? '' : 'toolbar-hidden'} ${window.desktop ? 'has-desktop' : ''}`}>
     <div ref={containerRef} className="aquarium" data-testid="aquarium" />
     <header className="topbar">
       <div className="brand"><span className="brand-mark"><Waves size={22}/></span><div><strong>Desktop Fish</strong><span>桌面上的小小水族馆</span></div></div>
@@ -164,11 +189,10 @@ export function App() {
         <button onClick={() => setConfig((current) => ({ ...current, playing: !current.playing }))} title="暂停 / 继续 (空格)">{config.playing ? <Pause size={19}/> : <Play size={19}/>}<span>{config.playing ? '暂停' : '继续'}</span></button>
         <button className={panel === 'settings' ? 'active' : ''} onClick={() => setPanel(panel === 'settings' ? null : 'settings')} title="设置"><Settings size={19}/><span>设置</span></button>
       </nav>
-      {window.desktop && <div className="window-actions"><button onClick={() => void window.desktop?.window('minimize')} aria-label="最小化"><Minus size={16}/></button><button onClick={() => void window.desktop?.window('maximize')} aria-label="最大化或还原"><Maximize2 size={15}/></button><button onClick={() => void window.desktop?.window('close')} aria-label="关闭"><X size={17}/></button></div>}
     </header>
+    {window.desktop && <div className="window-actions"><button onClick={() => void window.desktop?.window('minimize')} aria-label="最小化"><Minus size={16}/></button><button onClick={() => void window.desktop?.window('maximize')} aria-label="最大化或还原"><Maximize2 size={15}/></button><button onClick={() => void window.desktop?.window('close')} aria-label="关闭"><X size={17}/></button></div>}
 
-    <div className="tank-caption"><span className="live-dot"/>{config.playing ? fishCountLabel : '鱼缸已暂停'}<span className="caption-divider"/>放慢一点，看鱼儿自在游动</div>
-    <button className="quiet-toggle" onClick={() => setConfig((current) => ({ ...current, ui: { ...current.ui, toolbarVisible: !current.ui.toolbarVisible } }))} title={config.ui.toolbarVisible ? '隐藏工具栏' : '显示工具栏'}>{config.ui.toolbarVisible ? <EyeOff size={17}/> : <Eye size={17}/>}</button>
+    <button className={`quiet-toggle ${quietVisible ? 'visible' : ''}`} onClick={() => setConfig((current) => ({ ...current, ui: { ...current.ui, toolbarVisible: !current.ui.toolbarVisible } }))} title={config.ui.toolbarVisible ? '隐藏工具栏' : '显示工具栏'}>{config.ui.toolbarVisible ? <EyeOff size={17}/> : <Eye size={17}/>}</button>
     {total === 0 && <div className="empty-tank"><Fish size={32}/><h2>鱼缸空空的</h2><p>去挑选几条喜欢的鱼，让这里热闹起来吧。</p><button onClick={() => setPanel('fish')}><Plus size={17}/>添加鱼儿</button></div>}
     {!ready && !error && <div className="loading"><span className="loading-fish"><Fish size={32}/></span><strong>正在布置你的鱼缸</strong><span>清水、水草和小鱼儿马上就好</span></div>}
     {error && <div className="fatal-error"><Info size={30}/><h2>鱼缸暂时无法显示</h2><p>{error}</p><p>{error.includes('模型') || error.includes('资源') ? '请检查应用资源是否完整，或重新安装应用后重试。' : '请确认系统已启用 WebGL2 硬件加速，然后重新启动。'}</p></div>}

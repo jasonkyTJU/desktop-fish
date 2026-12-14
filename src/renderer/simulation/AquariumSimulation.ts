@@ -173,7 +173,7 @@ export class AquariumSimulation {
 
   /** Sand floor shared by simulation boundaries and environment placement. */
   getBottomY(): number {
-    return this.world.height * 0.09;
+    return this.world.height * 0.045;
   }
 
   getFishFloorY(fish: Pick<Fish, 'size'>): number {
@@ -183,7 +183,7 @@ export class AquariumSimulation {
   private bottomClearance(size: number): number {
     const bodyHeight = this.worldUnits ? 0.65 : size * 0.85;
     const safetyMargin = this.world.height * 0.035;
-    const visibleSubstrateClearance = this.world.height * 0.43 + 0.75 * this.unitScale;
+    const visibleSubstrateClearance = this.world.height * 0.19 + 0.55 * this.unitScale;
     return Math.max(this.getBottomY() + bodyHeight + safetyMargin, visibleSubstrateClearance);
   }
 
