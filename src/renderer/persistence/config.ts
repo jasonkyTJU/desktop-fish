@@ -85,8 +85,8 @@ export function sanitizeConfig(input: unknown): AppConfig {
     playing: typeof root?.playing === 'boolean' ? root.playing : defaults.playing,
     fish,
     window: {
-      width: finiteNumber(windowInput?.width, defaults.window.width, 480, 16_384),
-      height: finiteNumber(windowInput?.height, defaults.window.height, 320, 16_384),
+      width: finiteNumber(windowInput?.width, defaults.window.width, 240, 16_384),
+      height: finiteNumber(windowInput?.height, defaults.window.height, 180, 16_384),
       x: finiteNumber(windowInput?.x, defaults.window.x, -100_000, 100_000),
       y: finiteNumber(windowInput?.y, defaults.window.y, -100_000, 100_000),
       maximized: typeof windowInput?.maximized === 'boolean' ? windowInput.maximized : defaults.window.maximized,

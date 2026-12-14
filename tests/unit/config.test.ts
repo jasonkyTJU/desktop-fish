@@ -61,15 +61,15 @@ describe('sanitizeConfig', () => {
     });
   });
 
-  it('accepts the PRD window boundary and optional fields', () => {
+  it('accepts the minimum window boundary and optional fields', () => {
     const result = sanitizeConfig({
       playing: false,
-      window: { width: 480, height: 320, x: -200, y: 0, maximized: true },
+      window: { width: 240, height: 180, x: -200, y: 0, maximized: true },
       graphics: { quality: 'low', fpsLimit: 30 },
       ui: { toolbarVisible: true, alwaysOnTop: true },
     });
     expect(result.playing).toBe(false);
-    expect(result.window).toEqual({ width: 480, height: 320, x: -200, y: 0, maximized: true });
+    expect(result.window).toEqual({ width: 240, height: 180, x: -200, y: 0, maximized: true });
     expect(result.graphics).toEqual({ quality: 'low', fpsLimit: 30 });
     expect(result.ui).toEqual({ toolbarVisible: true, alwaysOnTop: true });
   });

@@ -108,8 +108,8 @@ function registerIpc(): void {
   ipcMain.handle('window:resize', (_event, width: unknown, height: unknown) => {
     if (!mainWindow || typeof width !== 'number' || typeof height !== 'number') return;
     const area = screen.getDisplayMatching(mainWindow.getBounds()).workArea;
-    const safeWidth = Math.round(Math.max(480, Math.min(width, area.width)));
-    const safeHeight = Math.round(Math.max(320, Math.min(height, area.height)));
+    const safeWidth = Math.round(Math.max(240, Math.min(width, area.width)));
+    const safeHeight = Math.round(Math.max(180, Math.min(height, area.height)));
     if (mainWindow.isMaximized()) mainWindow.unmaximize();
     mainWindow.setSize(safeWidth, safeHeight, true);
   });
@@ -125,8 +125,8 @@ async function createWindow(): Promise<void> {
     height: bounds.height,
     x: bounds.x,
     y: bounds.y,
-    minWidth: 480,
-    minHeight: 320,
+    minWidth: 240,
+    minHeight: 180,
     show: false,
     backgroundColor: '#c6e9e4',
     autoHideMenuBar: true,
