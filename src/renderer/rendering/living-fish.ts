@@ -47,8 +47,13 @@ interface FishShape {
   analRayBase: Float32Array;
   analRayWeights: Float32Array;
   mouth: THREE.Group;
+  mouthBaseScaleY: number;
+  mouthBaseScaleZ: number;
+  mouthOpenGain: number;
   gills: THREE.Object3D[];
   phase: number;
+  glidePhase: number;
+  swimFrequency: number;
   speed: number;
   turning: number;
   previousVx: number;
@@ -75,19 +80,47 @@ const speciesTurnRate: Record<string, number> = {
   molly: 2, platy: 2.3, swordtail: 3, betta: 1.7, default: 2.8,
 };
 const swimGaits: Record<string, SwimGait> = {
-  goldfish: { frequency: 0.92, speedGain: 1.08, bodyWave: 0.052, waveGain: 0.058, tailSwing: 0.21, tailGain: 0.21, pectoralRate: 0.62 },
-  guppy: { frequency: 1.22, speedGain: 1.35, bodyWave: 0.042, waveGain: 0.048, tailSwing: 0.23, tailGain: 0.22, pectoralRate: 0.74 },
-  neonTetra: { frequency: 1.52, speedGain: 1.42, bodyWave: 0.034, waveGain: 0.042, tailSwing: 0.18, tailGain: 0.19, pectoralRate: 0.82 },
-  cardinalTetra: { frequency: 1.42, speedGain: 1.35, bodyWave: 0.036, waveGain: 0.044, tailSwing: 0.19, tailGain: 0.19, pectoralRate: 0.78 },
-  redNoseTetra: { frequency: 1.42, speedGain: 1.32, bodyWave: 0.036, waveGain: 0.044, tailSwing: 0.19, tailGain: 0.19, pectoralRate: 0.78 },
-  zebraDanio: { frequency: 1.68, speedGain: 1.52, bodyWave: 0.033, waveGain: 0.042, tailSwing: 0.18, tailGain: 0.2, pectoralRate: 0.88 },
-  tigerBarb: { frequency: 1.24, speedGain: 1.24, bodyWave: 0.042, waveGain: 0.048, tailSwing: 0.2, tailGain: 0.2, pectoralRate: 0.7 },
-  blackSkirtTetra: { frequency: 1.0, speedGain: 1.0, bodyWave: 0.042, waveGain: 0.046, tailSwing: 0.16, tailGain: 0.15, pectoralRate: 0.58 },
-  molly: { frequency: 0.92, speedGain: 0.92, bodyWave: 0.04, waveGain: 0.044, tailSwing: 0.16, tailGain: 0.15, pectoralRate: 0.58 },
-  platy: { frequency: 1.02, speedGain: 1.0, bodyWave: 0.042, waveGain: 0.046, tailSwing: 0.17, tailGain: 0.16, pectoralRate: 0.62 },
-  swordtail: { frequency: 1.32, speedGain: 1.32, bodyWave: 0.038, waveGain: 0.046, tailSwing: 0.22, tailGain: 0.2, pectoralRate: 0.74 },
-  betta: { frequency: 0.68, speedGain: 0.68, bodyWave: 0.032, waveGain: 0.038, tailSwing: 0.15, tailGain: 0.13, pectoralRate: 0.46 },
-  default: { frequency: 1.22, speedGain: 1.15, bodyWave: 0.04, waveGain: 0.046, tailSwing: 0.19, tailGain: 0.18, pectoralRate: 0.68 },
+  goldfish: { frequency: 0.72, speedGain: 0.82, bodyWave: 0.044, waveGain: 0.046, tailSwing: 0.17, tailGain: 0.16, pectoralRate: 0.52 },
+  guppy: { frequency: 0.94, speedGain: 1.02, bodyWave: 0.036, waveGain: 0.04, tailSwing: 0.18, tailGain: 0.17, pectoralRate: 0.6 },
+  neonTetra: { frequency: 1.16, speedGain: 1.08, bodyWave: 0.029, waveGain: 0.035, tailSwing: 0.15, tailGain: 0.15, pectoralRate: 0.66 },
+  cardinalTetra: { frequency: 1.1, speedGain: 1.04, bodyWave: 0.03, waveGain: 0.036, tailSwing: 0.15, tailGain: 0.15, pectoralRate: 0.64 },
+  redNoseTetra: { frequency: 1.1, speedGain: 1.02, bodyWave: 0.03, waveGain: 0.036, tailSwing: 0.15, tailGain: 0.15, pectoralRate: 0.64 },
+  zebraDanio: { frequency: 1.28, speedGain: 1.16, bodyWave: 0.028, waveGain: 0.034, tailSwing: 0.15, tailGain: 0.16, pectoralRate: 0.72 },
+  tigerBarb: { frequency: 0.96, speedGain: 0.96, bodyWave: 0.036, waveGain: 0.04, tailSwing: 0.16, tailGain: 0.16, pectoralRate: 0.58 },
+  blackSkirtTetra: { frequency: 0.78, speedGain: 0.78, bodyWave: 0.036, waveGain: 0.038, tailSwing: 0.13, tailGain: 0.12, pectoralRate: 0.48 },
+  molly: { frequency: 0.72, speedGain: 0.72, bodyWave: 0.034, waveGain: 0.036, tailSwing: 0.13, tailGain: 0.12, pectoralRate: 0.48 },
+  platy: { frequency: 0.8, speedGain: 0.78, bodyWave: 0.035, waveGain: 0.038, tailSwing: 0.14, tailGain: 0.13, pectoralRate: 0.52 },
+  swordtail: { frequency: 1.02, speedGain: 1.0, bodyWave: 0.032, waveGain: 0.038, tailSwing: 0.18, tailGain: 0.16, pectoralRate: 0.6 },
+  betta: { frequency: 0.52, speedGain: 0.52, bodyWave: 0.027, waveGain: 0.031, tailSwing: 0.12, tailGain: 0.1, pectoralRate: 0.38 },
+  default: { frequency: 0.94, speedGain: 0.88, bodyWave: 0.034, waveGain: 0.038, tailSwing: 0.15, tailGain: 0.14, pectoralRate: 0.56 },
+};
+
+interface MouthProfile {
+  radius: number;
+  tube: number;
+  xFactor: number;
+  yOffset: number;
+  tiltZ: number;
+  aspectY: number;
+  aspectZ: number;
+  lipColor: string;
+  openGain: number;
+}
+
+const mouthProfiles: Record<string, MouthProfile> = {
+  goldfish: { radius: 0.056, tube: 0.013, xFactor: 0.87, yOffset: -0.042, tiltZ: 0.14, aspectY: 1.0, aspectZ: 1.06, lipColor: '#d9845b', openGain: 2.2 },
+  betta: { radius: 0.046, tube: 0.009, xFactor: 0.86, yOffset: 0.018, tiltZ: -0.45, aspectY: 0.82, aspectZ: 1.28, lipColor: '#2c5c7a', openGain: 2.1 },
+  guppy: { radius: 0.036, tube: 0.007, xFactor: 0.87, yOffset: 0.012, tiltZ: -0.36, aspectY: 0.8, aspectZ: 1.2, lipColor: '#8d9b98', openGain: 1.85 },
+  molly: { radius: 0.042, tube: 0.009, xFactor: 0.87, yOffset: 0.01, tiltZ: -0.34, aspectY: 0.82, aspectZ: 1.24, lipColor: '#4c575c', openGain: 1.9 },
+  platy: { radius: 0.039, tube: 0.008, xFactor: 0.87, yOffset: 0.008, tiltZ: -0.3, aspectY: 0.84, aspectZ: 1.18, lipColor: '#c86a48', openGain: 1.85 },
+  swordtail: { radius: 0.039, tube: 0.008, xFactor: 0.87, yOffset: 0.01, tiltZ: -0.32, aspectY: 0.84, aspectZ: 1.2, lipColor: '#c45b42', openGain: 1.9 },
+  neonTetra: { radius: 0.032, tube: 0.0065, xFactor: 0.875, yOffset: -0.018, tiltZ: -0.08, aspectY: 0.84, aspectZ: 1.12, lipColor: '#7a8e98', openGain: 1.75 },
+  cardinalTetra: { radius: 0.033, tube: 0.0065, xFactor: 0.875, yOffset: -0.018, tiltZ: -0.08, aspectY: 0.84, aspectZ: 1.12, lipColor: '#788c94', openGain: 1.75 },
+  redNoseTetra: { radius: 0.033, tube: 0.0065, xFactor: 0.875, yOffset: -0.02, tiltZ: -0.04, aspectY: 0.86, aspectZ: 1.1, lipColor: '#b94138', openGain: 1.75 },
+  zebraDanio: { radius: 0.033, tube: 0.0065, xFactor: 0.875, yOffset: -0.006, tiltZ: -0.22, aspectY: 0.82, aspectZ: 1.15, lipColor: '#9d957d', openGain: 1.8 },
+  tigerBarb: { radius: 0.04, tube: 0.0085, xFactor: 0.87, yOffset: -0.032, tiltZ: 0.12, aspectY: 0.9, aspectZ: 1.12, lipColor: '#b87643', openGain: 1.95 },
+  blackSkirtTetra: { radius: 0.038, tube: 0.008, xFactor: 0.87, yOffset: -0.022, tiltZ: -0.1, aspectY: 0.88, aspectZ: 1.14, lipColor: '#6b7573', openGain: 1.85 },
+  default: { radius: 0.04, tube: 0.008, xFactor: 0.87, yOffset: -0.02, tiltZ: 0, aspectY: 0.9, aspectZ: 1.1, lipColor: '#9c6a51', openGain: 1.9 },
 };
 
 function shared<T extends THREE.Material>(key: string, factory: () => T): T {
@@ -510,15 +543,17 @@ export function createLivingFish(id: string): LivingFish {
   tail.add(tailFin, tailRays);
   root.add(tail);
 
-  const dorsalHeight = id === 'betta' ? 0.64 : id === 'blackSkirtTetra' ? 0.46 : id === 'goldfish' ? 0.36 : id === 'guppy' ? 0.34 : 0.26;
-  const dorsalAnchorX = id === 'betta' || id === 'guppy' ? -0.14 : -0.08;
+  const dorsalHeight = id === 'betta' ? 0.62 : id === 'blackSkirtTetra' ? 0.52 : id === 'goldfish' ? 0.4 : id === 'guppy' ? 0.38 : 0.3;
+  const dorsalStart = id === 'betta' ? -0.82 : id === 'guppy' ? -0.62 : id === 'goldfish' ? -0.52 : -0.42;
+  const dorsalEnd = id === 'goldfish' ? 0.38 : 0.32;
+  const dorsalAnchorX = (dorsalStart + dorsalEnd) * 0.5;
   const dorsalAnchorY = bodySurfaceAt(id, art, dorsalAnchorX).top;
-  const dorsalStart = id === 'betta' ? -0.85 : -0.68;
-  const dorsalEnd = id === 'betta' ? 0.42 : 0.48;
+  const dorsalPeakX = id === 'betta' ? -0.28 : id === 'guppy' ? -0.22 : id === 'goldfish' ? -0.04 : 0.04;
+  const dorsalTrailX = id === 'betta' ? -0.58 : id === 'guppy' ? -0.44 : -0.2;
   const dorsalPoints: [number, number][] = [
     [dorsalStart - dorsalAnchorX, bodySurfaceAt(id, art, dorsalStart).top - dorsalAnchorY],
-    [-0.48 - dorsalAnchorX, bodySurfaceAt(id, art, -0.48).top + dorsalHeight - dorsalAnchorY],
-    [0.12 - dorsalAnchorX, bodySurfaceAt(id, art, 0.12).top + dorsalHeight * 0.66 - dorsalAnchorY],
+    [dorsalTrailX - dorsalAnchorX, bodySurfaceAt(id, art, dorsalTrailX).top + dorsalHeight * (id === 'betta' || id === 'guppy' ? 0.92 : 0.62) - dorsalAnchorY],
+    [dorsalPeakX - dorsalAnchorX, bodySurfaceAt(id, art, dorsalPeakX).top + dorsalHeight - dorsalAnchorY],
     [dorsalEnd - dorsalAnchorX, bodySurfaceAt(id, art, dorsalEnd).top - dorsalAnchorY],
   ];
   const dorsal = new THREE.Mesh(finGeometry(dorsalPoints, art.body, art.fin), finMaterial);
@@ -526,14 +561,21 @@ export function createLivingFish(id: string): LivingFish {
   const dorsalRays = finRaysAcross(dorsalPoints, art.body);
   dorsalRays.position.copy(dorsal.position);
   root.add(dorsal, dorsalRays);
-  const analHeight = id === 'betta' ? 0.56 : id === 'blackSkirtTetra' ? 0.52 : id === 'goldfish' ? 0.36 : 0.32;
-  const analAnchorX = -0.12;
+
+  // Anal fin sits further back toward the caudal peduncle and is smaller/shorter than the dorsal fin
+  // (except species like betta and black skirt tetra that naturally have broad curtain-like anal fins).
+  const analHeight = id === 'betta' ? 0.52 : id === 'blackSkirtTetra' ? 0.44 : id === 'goldfish' ? 0.22 : id === 'guppy' ? 0.17 : 0.19;
+  const analStart = Math.max(-bodyLength * 0.84, id === 'betta' ? -0.88 : id === 'blackSkirtTetra' ? -0.78 : -0.74);
+  const analEnd = id === 'betta' ? 0.18 : id === 'blackSkirtTetra' ? 0.16 : -0.14;
+  const analAnchorX = (analStart + analEnd) * 0.5;
   const analAnchorY = bodySurfaceAt(id, art, analAnchorX).bottom;
+  const analFrontX = THREE.MathUtils.lerp(analStart, analEnd, 0.66);
+  const analBackX = THREE.MathUtils.lerp(analStart, analEnd, 0.28);
   const analPoints: [number, number][] = [
-    [-0.72 - analAnchorX, bodySurfaceAt(id, art, -0.72).bottom - analAnchorY],
-    [-0.48 - analAnchorX, bodySurfaceAt(id, art, -0.48).bottom - analHeight - analAnchorY],
-    [0.14 - analAnchorX, bodySurfaceAt(id, art, 0.14).bottom - analHeight * 0.65 - analAnchorY],
-    [0.46 - analAnchorX, bodySurfaceAt(id, art, 0.46).bottom - analAnchorY],
+    [analStart - analAnchorX, bodySurfaceAt(id, art, analStart).bottom - analAnchorY],
+    [analBackX - analAnchorX, bodySurfaceAt(id, art, analBackX).bottom - analHeight * (id === 'betta' || id === 'blackSkirtTetra' ? 0.95 : 0.62) - analAnchorY],
+    [analFrontX - analAnchorX, bodySurfaceAt(id, art, analFrontX).bottom - analHeight - analAnchorY],
+    [analEnd - analAnchorX, bodySurfaceAt(id, art, analEnd).bottom - analAnchorY],
   ];
   const anal = new THREE.Mesh(finGeometry(analPoints, art.body, art.fin), finMaterial);
   anal.position.set(analAnchorX, analAnchorY + 0.075, 0);
@@ -603,14 +645,23 @@ export function createLivingFish(id: string): LivingFish {
       gills.push(gill);
     }
   }
+  const mouthProfile = mouthProfiles[id] ?? mouthProfiles.default!;
   const mouth = new THREE.Group();
-  const lips = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.008, 8, 24), shared('lips', () => new THREE.MeshStandardMaterial({ color: '#9c6a51', roughness: 0.72 })));
+  const lips = new THREE.Mesh(
+    new THREE.TorusGeometry(mouthProfile.radius, mouthProfile.tube, 8, 24),
+    shared(`lips-${mouthProfile.lipColor}`, () => new THREE.MeshStandardMaterial({ color: mouthProfile.lipColor, roughness: 0.68 })),
+  );
   lips.rotation.y = Math.PI / 2;
-  const cavity = new THREE.Mesh(new THREE.CircleGeometry(0.038, 20), shared('mouth-cavity', () => new THREE.MeshBasicMaterial({ color: '#452a23', side: THREE.DoubleSide })));
+  const cavity = new THREE.Mesh(
+    new THREE.CircleGeometry(mouthProfile.radius * 0.86, 20),
+    shared('mouth-cavity', () => new THREE.MeshBasicMaterial({ color: '#3b211c', side: THREE.DoubleSide })),
+  );
   cavity.rotation.y = Math.PI / 2;
-  cavity.position.x = -0.008;
+  cavity.position.x = -mouthProfile.tube;
   mouth.add(lips, cavity);
-  mouth.position.set(bodyLength * 0.87, -0.025, 0);
+  mouth.position.set(bodyLength * mouthProfile.xFactor, mouthProfile.yOffset, 0);
+  mouth.rotation.z = mouthProfile.tiltZ;
+  mouth.scale.set(1, mouthProfile.aspectY, mouthProfile.aspectZ);
   root.add(mouth);
 
   const bodyAttr = body.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -639,27 +690,29 @@ export function createLivingFish(id: string): LivingFish {
   const dorsalAttr = dorsal.geometry.getAttribute('position') as THREE.BufferAttribute;
   const dorsalBase = new Float32Array(dorsalAttr.array);
   const dorsalWeights = new Float32Array(dorsalAttr.count);
+  const dorsalScale = Math.max(dorsalHeight, 0.25);
   for (let i = 0; i < dorsalAttr.count; i += 1) {
-    dorsalWeights[i] = THREE.MathUtils.clamp(dorsalBase[i * 3 + 1]! / 0.6, 0, 1);
+    dorsalWeights[i] = THREE.MathUtils.clamp(dorsalBase[i * 3 + 1]! / dorsalScale, 0, 1);
   }
   const dorsalRayAttr = dorsalRays.geometry.getAttribute('position') as THREE.BufferAttribute;
   const dorsalRayBase = new Float32Array(dorsalRayAttr.array);
   const dorsalRayWeights = new Float32Array(dorsalRayAttr.count);
   for (let i = 0; i < dorsalRayAttr.count; i += 1) {
-    dorsalRayWeights[i] = THREE.MathUtils.clamp(dorsalRayBase[i * 3 + 1]! / 0.6, 0, 1);
+    dorsalRayWeights[i] = THREE.MathUtils.clamp(dorsalRayBase[i * 3 + 1]! / dorsalScale, 0, 1);
   }
 
   const analAttr = anal.geometry.getAttribute('position') as THREE.BufferAttribute;
   const analBase = new Float32Array(analAttr.array);
   const analWeights = new Float32Array(analAttr.count);
+  const analScale = Math.max(analHeight, 0.2);
   for (let i = 0; i < analAttr.count; i += 1) {
-    analWeights[i] = THREE.MathUtils.clamp(-analBase[i * 3 + 1]! / 0.55, 0, 1);
+    analWeights[i] = THREE.MathUtils.clamp(-analBase[i * 3 + 1]! / analScale, 0, 1);
   }
   const analRayAttr = analRays.geometry.getAttribute('position') as THREE.BufferAttribute;
   const analRayBase = new Float32Array(analRayAttr.array);
   const analRayWeights = new Float32Array(analRayAttr.count);
   for (let i = 0; i < analRayAttr.count; i += 1) {
-    analRayWeights[i] = THREE.MathUtils.clamp(-analRayBase[i * 3 + 1]! / 0.55, 0, 1);
+    analRayWeights[i] = THREE.MathUtils.clamp(-analRayBase[i * 3 + 1]! / analScale, 0, 1);
   }
 
   const shape: FishShape = {
@@ -698,8 +751,13 @@ export function createLivingFish(id: string): LivingFish {
     analRayBase,
     analRayWeights,
     mouth,
+    mouthBaseScaleY: mouthProfile.aspectY,
+    mouthBaseScaleZ: mouthProfile.aspectZ,
+    mouthOpenGain: mouthProfile.openGain,
     gills,
     phase: Math.random() * Math.PI * 2,
+    glidePhase: Math.random() * Math.PI * 2,
+    swimFrequency: gait.frequency,
     speed: 0.5,
     turning: 0,
     previousVx: 1,
@@ -712,23 +770,26 @@ export function createLivingFish(id: string): LivingFish {
     update(delta, fish) {
       if (delta <= 0) return;
       const dt = Math.min(delta, 0.05);
-      shape.speed = THREE.MathUtils.lerp(shape.speed, fish.speed, 1 - Math.exp(-dt * 3));
+      shape.speed = THREE.MathUtils.lerp(shape.speed, fish.speed, 1 - Math.exp(-dt * 2.4));
       const speedReference = shape.speed > 14 ? 55 : 6.2;
-      const speedFactor = THREE.MathUtils.clamp(shape.speed / speedReference, 0.15, 1.35);
-      const frequency = gait.frequency + speedFactor * gait.speedGain + (fish.state === 'SEEK' ? 0.55 : 0);
-      shape.phase += dt * frequency * Math.PI * 2;
+      const speedFactor = THREE.MathUtils.clamp(shape.speed / speedReference, 0.15, 1.25);
+      const targetFrequency = gait.frequency + speedFactor * gait.speedGain + (fish.state === 'SEEK' ? 0.28 : 0);
+      shape.swimFrequency = THREE.MathUtils.damp(shape.swimFrequency, targetFrequency, 2.6, dt);
+      shape.phase += dt * shape.swimFrequency * Math.PI * 2;
+      shape.glidePhase += dt * 0.9;
+      const glideMod = fish.state === 'SEEK' ? 1 : 0.85 + 0.15 * Math.sin(shape.glidePhase);
       const currentSpeed = Math.hypot(fish.velocity.x, fish.velocity.z);
       const previousSpeed = Math.hypot(shape.previousVx, shape.previousVz);
       let turn = 0;
       if (currentSpeed > 0.05 && previousSpeed > 0.05) {
         const cross = shape.previousVx * fish.velocity.z - shape.previousVz * fish.velocity.x;
         const dot = shape.previousVx * fish.velocity.x + shape.previousVz * fish.velocity.z;
-        const angularSpeed = -Math.atan2(cross, dot) / dt;
+        const angularSpeed = -Math.atan2(cross, dot) / Math.max(dt, 1 / 120);
         turn = THREE.MathUtils.clamp(angularSpeed / (speciesTurnRate[id] ?? speciesTurnRate.default!), -1, 1);
       }
-      shape.turning = THREE.MathUtils.damp(shape.turning, turn, 4.5, dt);
-      const amplitude = (gait.bodyWave + speedFactor * gait.waveGain) * (1 + Math.abs(shape.turning) * 0.35);
-      const turnCurve = shape.turning * 0.28;
+      shape.turning = THREE.MathUtils.damp(shape.turning, turn, 2.8, dt);
+      const amplitude = (gait.bodyWave + speedFactor * gait.waveGain) * glideMod * (1 + Math.abs(shape.turning) * 0.22);
+      const turnCurve = shape.turning * 0.22;
       const bodyBendAt = (x: number): number => {
         const rear = THREE.MathUtils.clamp((1.25 - x) / 2.5, 0, 1);
         const envelope = 0.04 + Math.pow(rear, 1.55) * 1.55;
@@ -757,8 +818,8 @@ export function createLivingFish(id: string): LivingFish {
       const tailBeat = Math.sin(shape.phase - 1.35);
       const turnPower = Math.abs(shape.turning);
       shape.tail.position.z = bodyBendAt(shape.tail.position.x);
-      shape.tail.rotation.y = tailBeat * (gait.tailSwing + speedFactor * gait.tailGain) * (1 + turnPower * 0.65) + shape.turning * 0.22;
-      shape.tail.rotation.z = Math.sin(shape.phase * 0.43) * 0.025;
+      shape.tail.rotation.y = tailBeat * (gait.tailSwing + speedFactor * gait.tailGain) * glideMod * (1 + turnPower * 0.42) + shape.turning * 0.16;
+      shape.tail.rotation.z = Math.sin(shape.phase * 0.43) * 0.018;
       for (let index = 0; index < shape.tailPositions.count; index += 1) {
         const offset = index * 3;
         const reach = shape.tailReach[index]!;
@@ -818,24 +879,24 @@ export function createLivingFish(id: string): LivingFish {
       shape.pectoralFins.forEach((fin, index) => {
         const side = index === 0 ? -1 : 1;
         fin.position.z = shape.pectoralBaseZ[index]! + bodyBendAt(fin.position.x);
-        const finBeat = Math.sin(shape.phase * (gait.pectoralRate + turnPower * 0.18) + index * Math.PI * 0.7);
-        fin.rotation.y = finBeat * 0.34 - side * shape.turning * 0.1;
-        fin.rotation.z = finBeat * 0.18 - 0.1 - side * shape.turning * 0.045;
+        const finBeat = Math.sin(shape.phase * (gait.pectoralRate + turnPower * 0.12) + index * Math.PI * 0.7);
+        fin.rotation.y = finBeat * 0.24 - side * shape.turning * 0.08;
+        fin.rotation.z = finBeat * 0.13 - 0.08 - side * shape.turning * 0.035;
       });
       shape.pelvicFins.forEach((fin, index) => {
         fin.position.z = shape.pelvicBaseZ[index]! + bodyBendAt(fin.position.x);
         const finBeat = Math.sin(shape.phase * gait.pectoralRate + index * Math.PI);
-        fin.rotation.y = finBeat * 0.2 - shape.turning * 0.055;
-        fin.rotation.z = finBeat * 0.08;
+        fin.rotation.y = finBeat * 0.14 - shape.turning * 0.04;
+        fin.rotation.z = finBeat * 0.06;
       });
       root.rotation.x = THREE.MathUtils.damp(
         root.rotation.x,
-        -shape.turning * 0.22 + Math.sin(shape.phase - 0.5) * 0.025 * (0.4 + speedFactor * 0.6),
-        4.2,
+        -shape.turning * 0.16 + Math.sin(shape.phase - 0.5) * 0.018 * (0.4 + speedFactor * 0.6),
+        2.8,
         dt,
       );
-      const mouthOpen = fish.mouthOpen > 0 ? 1 + fish.mouthOpen * 1.9 : 0.9 + Math.sin(shape.phase * 0.18) * 0.1;
-      shape.mouth.scale.set(1, mouthOpen, mouthOpen);
+      const mouthOpen = fish.mouthOpen > 0 ? 1 + fish.mouthOpen * shape.mouthOpenGain : 0.9 + Math.sin(shape.phase * 0.18) * 0.1;
+      shape.mouth.scale.set(1, shape.mouthBaseScaleY * mouthOpen, shape.mouthBaseScaleZ * mouthOpen);
       shape.gills.forEach((gill) => { gill.scale.setScalar(1 + Math.sin(shape.phase * 0.35) * 0.035); });
     },
     setScale(scale) { root.scale.setScalar(scale); },

@@ -146,14 +146,15 @@ export class AquariumScene {
         : Math.atan2(-fish.velocity.z, fish.velocity.x);
       let difference = facing - model.root.rotation.y;
       difference = Math.atan2(Math.sin(difference), Math.cos(difference));
-      const maxTurn = model.turnRate * delta;
-      model.root.rotation.y += THREE.MathUtils.clamp(difference, -maxTurn, maxTurn);
+      const maxTurn = model.turnRate * delta * 1.15;
+      const smoothTurn = difference * (1 - Math.exp(-model.turnRate * 1.65 * delta));
+      model.root.rotation.y += THREE.MathUtils.clamp(smoothTurn, -maxTurn, maxTurn);
       if (!this.paused) {
         const pitchBase = horizontalSpeed > 0.05 || Math.abs(fish.velocity.y) > 0.05
-          ? THREE.MathUtils.clamp(Math.atan2(fish.velocity.y, Math.max(horizontalSpeed, 0.35)), -0.45, 0.45)
+          ? THREE.MathUtils.clamp(Math.atan2(fish.velocity.y, Math.max(horizontalSpeed, 0.35)), -0.4, 0.4)
           : 0;
-        const eatTilt = fish.state === 'EAT' ? fish.mouthOpen * 0.14 : 0;
-        model.root.rotation.z = THREE.MathUtils.damp(model.root.rotation.z, pitchBase + eatTilt, 5, delta);
+        const eatTilt = fish.state === 'EAT' ? fish.mouthOpen * 0.12 : 0;
+        model.root.rotation.z = THREE.MathUtils.damp(model.root.rotation.z, pitchBase + eatTilt, 3.4, delta);
       }
       model.update(this.paused ? 0 : delta, fish);
       const sizeFactor = Number.isFinite(fish.size) && fish.size > 0 ? THREE.MathUtils.clamp(fish.size / 15, 0.85, 1.25) : 1;

@@ -1,6 +1,6 @@
 {
   "name": "desktop-fish",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "A bright, interactive desktop aquarium for Linux",
   "private": true,
   "type": "module",
