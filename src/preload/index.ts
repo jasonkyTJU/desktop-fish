@@ -9,6 +9,7 @@ const api: DesktopApi = {
   window: (command: WindowCommand) => ipcRenderer.invoke('window:command', command),
   setAlwaysOnTop: (enabled: boolean) => ipcRenderer.invoke('window:always-on-top', enabled),
   resizeWindow: (width: number, height: number) => ipcRenderer.invoke('window:resize', width, height),
+  moveWindow: (deltaX: number, deltaY: number) => ipcRenderer.send('window:move', deltaX, deltaY),
   onVisibilityChange: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, hidden: boolean) => callback(hidden);
     ipcRenderer.on('window:visibility', listener);

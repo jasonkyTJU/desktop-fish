@@ -38,6 +38,7 @@ export function App() {
   const [desktopHidden, setDesktopHidden] = useState(false);
   const [quietVisible, setQuietVisible] = useState(true);
   const quietTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const dragState = useRef<{ screenX: number; screenY: number; pointerId: number } | null>(null);
   const resizeState = useRef<{ x: number; y: number; width: number; height: number; pointerId: number } | null>(null);
   const total = countFish(config.fish);
 
@@ -179,8 +180,32 @@ export function App() {
     void window.desktop.resizeWindow(start.width + event.clientX - start.x, start.height + event.clientY - start.y);
   };
   const endTankResize = () => { resizeState.current = null; };
-  return <main className={`app ${config.ui.toolbarVisible ? '' : 'toolbar-hidden'} ${window.desktop ? 'has-desktop' : ''}`}>
-    <div ref={containerRef} className="aquarium" data-testid="aquarium" />
+  const startTankDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || !window.desktop) return;
+    dragState.current = { screenX: event.screenX, screenY: event.screenY, pointerId: event.pointerId };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveTankDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = dragState.current;
+    if (!start || !window.desktop) return;
+    const dx = Math.round(event.screenX - start.screenX);
+    const dy = Math.round(event.screenY - start.screenY);
+    if (dx === 0 && dy === 0) return;
+    start.screenX += dx;
+    start.screenY += dy;
+    window.desktop.moveWindow(dx, dy);
+  };
+  const endTankDrag = () => { dragState.current = null; };
+  return <main className={`app ${config.ui.toolbarVisible ? '' : 'toolbar-hidden'} ${window.desktop ? 'has-desktop' : ''}`} onContextMenu={(event) => event.preventDefault()}>
+    <div
+      ref={containerRef}
+      className="aquarium"
+      data-testid="aquarium"
+      onPointerDown={startTankDrag}
+      onPointerMove={moveTankDrag}
+      onPointerUp={endTankDrag}
+      onPointerCancel={endTankDrag}
+    />
     <header className="topbar">
       <div className="brand"><span className="brand-mark"><Waves size={22}/></span><div><strong>Desktop Fish</strong><span>桌面上的小小水族馆</span></div></div>
       <nav className="actions" aria-label="鱼缸工具栏">

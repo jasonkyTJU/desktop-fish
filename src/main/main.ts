@@ -113,6 +113,12 @@ function registerIpc(): void {
     if (mainWindow.isMaximized()) mainWindow.unmaximize();
     mainWindow.setSize(safeWidth, safeHeight, true);
   });
+  ipcMain.on('window:move', (_event, deltaX: unknown, deltaY: unknown) => {
+    if (!mainWindow || typeof deltaX !== 'number' || typeof deltaY !== 'number') return;
+    if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY) || mainWindow.isMaximized()) return;
+    const [x = 0, y = 0] = mainWindow.getPosition();
+    mainWindow.setPosition(Math.round(x + deltaX), Math.round(y + deltaY));
+  });
 }
 
 async function createWindow(): Promise<void> {

@@ -10,6 +10,7 @@ export interface DesktopApi {
   window(command: WindowCommand): Promise<void>;
   setAlwaysOnTop(enabled: boolean): Promise<void>;
   resizeWindow(width: number, height: number): Promise<void>;
+  moveWindow(deltaX: number, deltaY: number): void;
   onVisibilityChange(callback: (hidden: boolean) => void): () => void;
   onConfigNotice(callback: (message: string) => void): () => void;}
 
