@@ -126,7 +126,8 @@ export function App() {
     if (!current.playing) { setNotice('继续游动后就可以喂食啦。'); return; }
     if (Date.now() - lastFeed.current < 400) return;
     lastFeed.current = Date.now();
-    const result = simulationRef.current.feed(0.18 + Math.random() * 0.64, 1, current.feeding.pelletCount);
+    // Keep pellets within the left/center water area and away from the top-right toolbar.
+    const result = simulationRef.current.feed(0.18 + Math.random() * 0.36, 1, current.feeding.pelletCount);
     setNotice(result.ok ? `已从水面撒下 ${result.count} 粒鱼食，鱼儿会游到水面进食。` : '鱼食有些多了，等鱼儿吃完再喂吧。');
   };
 

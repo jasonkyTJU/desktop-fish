@@ -4,6 +4,7 @@ import type { FishView } from './types';
 
 export interface LivingFish {
   root: THREE.Group;
+  turnRate: number;
   update(delta: number, fish: FishView): void;
   sampleTailZ(): number;
   setScale(scale: number): void;
@@ -13,23 +14,78 @@ export interface LivingFish {
 interface FishShape {
   positions: THREE.BufferAttribute;
   base: Float32Array;
+  bodyRear: Float32Array;
+  bodyEnvelope: Float32Array;
   tail: THREE.Group;
+  tailFin: THREE.Mesh;
   tailPositions: THREE.BufferAttribute;
   tailBase: Float32Array;
+  tailReach: Float32Array;
+  lateralLines: THREE.BufferAttribute[];
+  lateralBases: Float32Array[];
   pectoralFins: THREE.Group[];
+  pectoralBaseZ: number[];
+  pelvicFins: THREE.Group[];
+  pelvicBaseZ: number[];
   dorsal: THREE.Mesh;
+  dorsalAnchorX: number;
+  dorsalPositions: THREE.BufferAttribute;
+  dorsalBase: Float32Array;
+  dorsalWeights: Float32Array;
+  dorsalRayPositions: THREE.BufferAttribute;
+  dorsalRayBase: Float32Array;
+  dorsalRayWeights: Float32Array;
+  anal: THREE.Mesh;
+  analAnchorX: number;
+  analPositions: THREE.BufferAttribute;
+  analBase: Float32Array;
+  analWeights: Float32Array;
+  analRayPositions: THREE.BufferAttribute;
+  analRayBase: Float32Array;
+  analRayWeights: Float32Array;
   mouth: THREE.Group;
-  gills: THREE.Mesh[];
+  gills: THREE.Object3D[];
   phase: number;
   speed: number;
   turning: number;
   previousVx: number;
+  previousVz: number;
+}
+
+interface SwimGait {
+  frequency: number;
+  speedGain: number;
+  bodyWave: number;
+  waveGain: number;
+  tailSwing: number;
+  tailGain: number;
+  pectoralRate: number;
 }
 
 const eyeGeometry = new THREE.SphereGeometry(1, 24, 18);
 const bodyCache = new Map<string, THREE.BufferGeometry>();
 const textureCache = new Map<string, THREE.CanvasTexture>();
 const materialCache = new Map<string, THREE.Material>();
+const speciesTurnRate: Record<string, number> = {
+  goldfish: 1.8, guppy: 3.2, neonTetra: 3.6, cardinalTetra: 3.2,
+  redNoseTetra: 3.2, zebraDanio: 4.1, tigerBarb: 3.5, blackSkirtTetra: 2.4,
+  molly: 2, platy: 2.3, swordtail: 3, betta: 1.7, default: 2.8,
+};
+const swimGaits: Record<string, SwimGait> = {
+  goldfish: { frequency: 0.95, speedGain: 1.15, bodyWave: 0.033, waveGain: 0.038, tailSwing: 0.18, tailGain: 0.18, pectoralRate: 0.62 },
+  guppy: { frequency: 1.3, speedGain: 1.45, bodyWave: 0.026, waveGain: 0.032, tailSwing: 0.2, tailGain: 0.2, pectoralRate: 0.74 },
+  neonTetra: { frequency: 1.65, speedGain: 1.55, bodyWave: 0.021, waveGain: 0.026, tailSwing: 0.16, tailGain: 0.17, pectoralRate: 0.82 },
+  cardinalTetra: { frequency: 1.5, speedGain: 1.45, bodyWave: 0.023, waveGain: 0.028, tailSwing: 0.17, tailGain: 0.17, pectoralRate: 0.78 },
+  redNoseTetra: { frequency: 1.5, speedGain: 1.4, bodyWave: 0.023, waveGain: 0.028, tailSwing: 0.17, tailGain: 0.17, pectoralRate: 0.78 },
+  zebraDanio: { frequency: 1.8, speedGain: 1.65, bodyWave: 0.02, waveGain: 0.027, tailSwing: 0.16, tailGain: 0.18, pectoralRate: 0.88 },
+  tigerBarb: { frequency: 1.3, speedGain: 1.3, bodyWave: 0.026, waveGain: 0.032, tailSwing: 0.18, tailGain: 0.18, pectoralRate: 0.7 },
+  blackSkirtTetra: { frequency: 1.05, speedGain: 1.05, bodyWave: 0.027, waveGain: 0.03, tailSwing: 0.14, tailGain: 0.13, pectoralRate: 0.58 },
+  molly: { frequency: 0.95, speedGain: 0.95, bodyWave: 0.025, waveGain: 0.028, tailSwing: 0.14, tailGain: 0.13, pectoralRate: 0.58 },
+  platy: { frequency: 1.05, speedGain: 1.05, bodyWave: 0.026, waveGain: 0.03, tailSwing: 0.15, tailGain: 0.14, pectoralRate: 0.62 },
+  swordtail: { frequency: 1.4, speedGain: 1.4, bodyWave: 0.023, waveGain: 0.03, tailSwing: 0.19, tailGain: 0.18, pectoralRate: 0.74 },
+  betta: { frequency: 0.72, speedGain: 0.72, bodyWave: 0.018, waveGain: 0.022, tailSwing: 0.12, tailGain: 0.1, pectoralRate: 0.46 },
+  default: { frequency: 1.3, speedGain: 1.2, bodyWave: 0.025, waveGain: 0.03, tailSwing: 0.17, tailGain: 0.16, pectoralRate: 0.68 },
+};
 
 function shared<T extends THREE.Material>(key: string, factory: () => T): T {
   if (!materialCache.has(key)) materialCache.set(key, factory());
@@ -43,62 +99,145 @@ function textureFor(id: string, art: SpeciesArt): THREE.CanvasTexture {
   canvas.width = 2048;
   canvas.height = 1024;
   const ctx = canvas.getContext('2d')!;
+
+  // v=0 (y=0) and v=1 (y=1024) map to dorsal spine; y=256 & 768 are flanks; y=512 is belly.
   const gradient = ctx.createLinearGradient(0, 0, 0, 1024);
-  gradient.addColorStop(0, art.body);
-  gradient.addColorStop(0.35, art.accent);
-  gradient.addColorStop(0.56, art.body);
-  gradient.addColorStop(0.86, art.belly);
-  gradient.addColorStop(1, '#ddd8c0');
+  gradient.addColorStop(0, art.accent);
+  gradient.addColorStop(0.14, art.body);
+  gradient.addColorStop(0.32, art.body);
+  gradient.addColorStop(0.5, art.belly);
+  gradient.addColorStop(0.68, art.body);
+  gradient.addColorStop(0.86, art.body);
+  gradient.addColorStop(1, art.accent);
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 2048, 1024);
 
+  // Soft dorsal shadow & pearlescent belly highlight for 3D volume.
+  const dorsalShade = ctx.createLinearGradient(0, 0, 0, 1024);
+  dorsalShade.addColorStop(0, 'rgba(12, 26, 30, 0.24)');
+  dorsalShade.addColorStop(0.18, 'rgba(12, 26, 30, 0)');
+  dorsalShade.addColorStop(0.42, 'rgba(255, 255, 255, 0.14)');
+  dorsalShade.addColorStop(0.5, 'rgba(255, 255, 255, 0.24)');
+  dorsalShade.addColorStop(0.58, 'rgba(255, 255, 255, 0.14)');
+  dorsalShade.addColorStop(0.82, 'rgba(12, 26, 30, 0)');
+  dorsalShade.addColorStop(1, 'rgba(12, 26, 30, 0.24)');
+  ctx.fillStyle = dorsalShade;
+  ctx.fillRect(0, 0, 2048, 1024);
+
+  for (const centerY of [256, 768]) {
+    const flankSheen = ctx.createRadialGradient(1120, centerY, 30, 1024, centerY, 680);
+    flankSheen.addColorStop(0, 'rgba(255,255,255,0.26)');
+    flankSheen.addColorStop(0.45, 'rgba(255,255,255,0.08)');
+    flankSheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = flankSheen;
+    ctx.fillRect(0, 0, 2048, 1024);
+  }
+
   if (art.pattern === 'horizontal') {
-    ctx.fillStyle = art.accent;
-    const lines = id === 'zebraDanio' ? 5 : 1;
-    for (let i = 0; i < lines; i += 1) {
-      ctx.globalAlpha = lines === 1 ? 0.9 : 0.68;
-      ctx.fillRect(0, lines === 1 ? 324 : 170 + i * 102, 2048, lines === 1 ? 58 : 27);
+    const lines = id === 'zebraDanio' ? 4 : 1;
+    for (const sideY of [240, 784]) {
+      for (let i = 0; i < lines; i += 1) {
+        const y = sideY + (lines === 1 ? 0 : (i - 1.5) * 34);
+        const h = lines === 1 ? 46 : 16;
+        const stripe = ctx.createLinearGradient(0, y - h, 0, y + h);
+        stripe.addColorStop(0, 'transparent');
+        stripe.addColorStop(0.3, art.accent);
+        stripe.addColorStop(0.7, art.accent);
+        stripe.addColorStop(1, 'transparent');
+        ctx.globalAlpha = lines === 1 ? 0.85 : 0.72;
+        ctx.fillStyle = stripe;
+        ctx.fillRect(0, y - h, 2048, h * 2);
+      }
     }
     if (id === 'neonTetra' || id === 'cardinalTetra') {
-      ctx.globalAlpha = 0.85;
-      ctx.fillStyle = '#e6534f';
-      ctx.fillRect(0, 596, 2048, id === 'cardinalTetra' ? 165 : 110);
+      const startX = id === 'cardinalTetra' ? 0 : 120;
+      const redStart = id === 'cardinalTetra' ? 180 : 50;
+      const redEnd = id === 'cardinalTetra' ? 1680 : 1080;
+      const redGrad = ctx.createLinearGradient(redStart, 0, redEnd, 0);
+      redGrad.addColorStop(0, '#ea3f44');
+      redGrad.addColorStop(0.75, '#f05248');
+      redGrad.addColorStop(1, 'transparent');
+      ctx.globalAlpha = 0.84;
+      ctx.fillStyle = redGrad;
+      ctx.fillRect(startX, 340, redEnd - startX, 344);
     }
   } else if (art.pattern === 'vertical') {
-    ctx.fillStyle = art.accent;
-    ctx.globalAlpha = 0.83;
-    [360, 690, 1030, 1380].forEach((x, index) => {
-      ctx.save();
-      ctx.translate(x, 0);
-      ctx.transform(1, 0, -0.1, 1, 0, 0);
-      ctx.fillRect(0, 0, index === 0 ? 94 : 62, 720);
-      ctx.restore();
+    ctx.globalAlpha = 0.78;
+    [420, 760, 1100, 1460].forEach((x, index) => {
+      const barWidth = index === 0 ? 78 : 54;
+      for (const sideY of [256, 768]) {
+        const grad = ctx.createRadialGradient(x, sideY, 10, x, sideY, 210);
+        grad.addColorStop(0, art.accent);
+        grad.addColorStop(0.65, art.accent);
+        grad.addColorStop(1, 'transparent');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(x, sideY, barWidth * 0.62, 185, index % 2 === 0 ? 0.08 : -0.05, 0, Math.PI * 2);
+        ctx.fill();
+      }
     });
   } else if (art.pattern === 'nose') {
-    ctx.fillStyle = art.accent;
+    // Rummy-nose: soft crimson blush on the snout (high u) & crisp tail stripes (low u).
+    const noseGrad = ctx.createLinearGradient(1520, 0, 2048, 0);
+    noseGrad.addColorStop(0, 'transparent');
+    noseGrad.addColorStop(0.35, art.accent);
+    noseGrad.addColorStop(1, '#cf2e26');
     ctx.globalAlpha = 0.88;
-    ctx.fillRect(0, 180, 320, 530);
-    ctx.fillStyle = '#26363a';
-    for (let x = 900; x < 2048; x += 180) ctx.fillRect(x, 410, 62, 240);
+    ctx.fillStyle = noseGrad;
+    ctx.fillRect(1520, 90, 528, 844);
+    ctx.globalAlpha = 0.82;
+    ctx.fillStyle = '#202b2d';
+    ctx.fillRect(0, 140, 160, 744);
   } else if (art.pattern === 'gradient' || art.pattern === 'tail') {
     const wash = ctx.createLinearGradient(0, 0, 2048, 0);
     wash.addColorStop(0, art.accent);
-    wash.addColorStop(0.7, 'transparent');
-    ctx.globalAlpha = 0.45;
+    wash.addColorStop(0.55, 'transparent');
+    ctx.globalAlpha = 0.42;
     ctx.fillStyle = wash;
     ctx.fillRect(0, 0, 2048, 1024);
+    if (id === 'guppy') {
+      ctx.globalAlpha = 0.55;
+      for (let i = 0; i < 18; i += 1) {
+        const sx = 120 + (i * 47) % 620;
+        const sy = 190 + (i * 173) % 640;
+        ctx.fillStyle = i % 2 === 0 ? art.fin : '#4ce6e0';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 10 + (i % 3) * 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Gill operculum subtle shadow near head (u ~ 0.72 -> x ~ 1480)
+  for (const sideY of [256, 768]) {
+    const gillShade = ctx.createRadialGradient(1480, sideY, 10, 1480, sideY, 160);
+    gillShade.addColorStop(0, 'rgba(20, 35, 40, 0.18)');
+    gillShade.addColorStop(1, 'transparent');
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = gillShade;
+    ctx.fillRect(1300, sideY - 160, 320, 320);
   }
 
   let seed = 417;
   const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let y = 32; y < 920; y += 38) {
-    for (let x = (Math.floor(y / 38) % 2) * 22; x < 2048; x += 48) {
-      ctx.globalAlpha = 0.075 + rand() * 0.1;
-      ctx.strokeStyle = rand() > 0.45 ? '#f7fff2' : '#24504a';
-      ctx.lineWidth = 1.4;
+  for (let y = 24; y < 1000; y += 30) {
+    for (let x = (Math.floor(y / 30) % 2) * 20; x < 1620; x += 40) {
+      const variation = rand();
+      const scaleWidth = 17 + rand() * 4;
+      const scaleHeight = 10 + rand() * 3;
+      ctx.globalAlpha = 0.07 + variation * 0.09;
+      ctx.strokeStyle = variation > 0.45 ? '#ffffff' : '#1e423e';
+      ctx.lineWidth = 1 + rand() * 0.55;
       ctx.beginPath();
-      ctx.arc(x, y, 21, -Math.PI * 0.38, Math.PI * 0.38);
+      ctx.ellipse(x, y, scaleWidth, scaleHeight, 0, Math.PI * 0.08, Math.PI * 0.92);
       ctx.stroke();
+      if (variation > 0.78) {
+        ctx.globalAlpha = 0.14;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(x - 4, y - 2, 2.6, 1.3, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
   ctx.globalAlpha = 1;
@@ -109,25 +248,56 @@ function textureFor(id: string, art: SpeciesArt): THREE.CanvasTexture {
   return texture;
 }
 
+function bodyDimensions(id: string, art: SpeciesArt): { length: number; height: number; thickness: number } {
+  return {
+    length: id === 'goldfish' ? 1.04 : art.shape === 'slender' ? 1.44 : art.shape === 'round' ? 1.1 : 1.24,
+    height: id === 'goldfish' ? 0.66 : art.shape === 'deep' ? 0.65 : art.shape === 'flowing' ? 0.49 : 0.41,
+    thickness: id === 'goldfish' ? 0.29 : art.shape === 'deep' ? 0.25 : art.shape === 'slender' ? 0.19 : 0.23,
+  };
+}
+
+function bodyProfileAt(id: string, art: SpeciesArt, x: number): number {
+  const { length } = bodyDimensions(id, art);
+  const t = THREE.MathUtils.clamp((x + length) / (length * 1.9), 0, 1);
+  const tailGrowth = 0.38 + 0.62 * THREE.MathUtils.smoothstep(t, 0.02, 0.28);
+  const headTaper = 1 - THREE.MathUtils.smoothstep(t, 0.74, 0.99) * 0.42;
+  const roundedBody = Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.5);
+  const noseTip = 0.12 * THREE.MathUtils.smoothstep(t, 0.93, 1);
+  return Math.max(roundedBody * tailGrowth * headTaper, noseTip);
+}
+
+function bodySurfaceAt(id: string, art: SpeciesArt, x: number): { top: number; bottom: number; sideZ: number } {
+  const { length, height, thickness } = bodyDimensions(id, art);
+  const t = THREE.MathUtils.clamp((x + length) / (length * 1.9), 0, 1);
+  const profile = bodyProfileAt(id, art, x);
+  const head = THREE.MathUtils.smoothstep(t, 0.72, 1);
+  const bellyFullness = Math.sin(Math.PI * t) * 0.035;
+  const sectionHeight = height * profile * (1 - head * 0.12);
+  return {
+    top: sectionHeight - bellyFullness,
+    bottom: -sectionHeight - bellyFullness,
+    sideZ: thickness * profile,
+  };
+}
+
 function bodyGeometry(id: string, art: SpeciesArt): THREE.BufferGeometry {
   const cached = bodyCache.get(id);
   if (cached) return cached;
-  const rings = 72;
-  const sides = 64;
-  const length = id === 'goldfish' ? 1.05 : art.shape === 'slender' ? 1.45 : art.shape === 'round' ? 1.12 : 1.25;
-  const height = id === 'goldfish' ? 0.66 : art.shape === 'deep' ? 0.66 : art.shape === 'flowing' ? 0.5 : 0.43;
-  const thickness = id === 'goldfish' ? 0.3 : art.shape === 'deep' ? 0.26 : art.shape === 'slender' ? 0.2 : 0.24;
+  const rings = 36;
+  const sides = 28;
+  const { length, height, thickness } = bodyDimensions(id, art);
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
   for (let ring = 0; ring <= rings; ring += 1) {
     const t = ring / rings;
     const x = THREE.MathUtils.lerp(-length, length * 0.9, t);
-    const profile = Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.68);
-    const head = THREE.MathUtils.smoothstep(t, 0.65, 1);
+    const profile = bodyProfileAt(id, art, x);
+    const head = THREE.MathUtils.smoothstep(t, 0.72, 1);
     for (let side = 0; side <= sides; side += 1) {
       const angle = side / sides * Math.PI * 2;
-      positions.push(x, Math.cos(angle) * height * profile * (1 - head * 0.1), Math.sin(angle) * thickness * profile);
+      const bellyFullness = Math.sin(Math.PI * t) * 0.035;
+      positions.push(x, Math.cos(angle) * height * profile * (1 - head * 0.12) - bellyFullness, Math.sin(angle) * thickness * profile);
       uvs.push(t, side / sides);
       if (ring < rings && side < sides) {
         const a = ring * (sides + 1) + side;
@@ -157,169 +327,490 @@ function bodyGeometry(id: string, art: SpeciesArt): THREE.BufferGeometry {
   return geometry;
 }
 
-function finGeometry(points: [number, number][]): THREE.BufferGeometry {
-  const curvePoints = points.map(([x, y]) => new THREE.Vector2(x, y));
+function finGeometry(points: [number, number][], bodyColor: string, finColor: string): THREE.BufferGeometry {
+  const controls = points.map(([x, y]) => new THREE.Vector2(x, y));
+  const curve = new THREE.SplineCurve(controls);
   const shape = new THREE.Shape();
-  shape.setFromPoints(curvePoints);
-  const geometry = new THREE.ShapeGeometry(shape, 24);
-  const pos = geometry.getAttribute('position');
-  for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    pos.setZ(i, Math.sin(x * 4 + y * 3) * 0.045 + Math.sin(y * 9) * 0.008);
+  shape.setFromPoints(curve.getPoints(Math.max(24, points.length * 4)));
+  const geometry = new THREE.ShapeGeometry(shape, 12);
+  const nonIndexed = geometry.toNonIndexed();
+  let triangles = Array.from(nonIndexed.getAttribute('position').array);
+  nonIndexed.dispose();
+  const first = points[0] ?? [0, 0];
+  const last = points[points.length - 1] ?? [0, 0];
+  const baseColor = new THREE.Color(bodyColor);
+  const outerColor = new THREE.Color(finColor);
+  const color = new THREE.Color();
+  const baseDx = last[0] - first[0];
+  const baseDy = last[1] - first[1];
+  const baseLengthSq = baseDx * baseDx + baseDy * baseDy;
+  for (let level = 0; level < 1; level += 1) {
+    const refined: number[] = [];
+    const midpoint = (a: number[], b: number[]): number[] => [(a[0]! + b[0]!) / 2, (a[1]! + b[1]!) / 2, 0];
+    for (let i = 0; i < triangles.length; i += 9) {
+      const a = triangles.slice(i, i + 3);
+      const b = triangles.slice(i + 3, i + 6);
+      const c = triangles.slice(i + 6, i + 9);
+      const ab = midpoint(a, b);
+      const bc = midpoint(b, c);
+      const ca = midpoint(c, a);
+      refined.push(...a, ...ab, ...ca, ...ab, ...b, ...bc, ...ca, ...bc, ...c, ...ab, ...bc, ...ca);
+    }
+    triangles = refined;
   }
-  geometry.computeVertexNormals();
-  return geometry;
+  const positions = new Float32Array(triangles.length);
+  const colors: number[] = [];
+  for (let i = 0; i < triangles.length; i += 3) {
+    const x = triangles[i]!;
+    const y = triangles[i + 1]!;
+    const radius = Math.hypot(x, y);
+    const centerDome = Math.exp(-radius * 1.7) * 0.035;
+    positions[i] = x;
+    positions[i + 1] = y;
+    positions[i + 2] = centerDome + Math.sin(x * 3.2 + y * 2.4) * 0.014 + Math.sin(y * 7 - x * 2) * 0.006;
+    const baseT = baseLengthSq > 1e-8
+      ? THREE.MathUtils.clamp(((x - first[0]) * baseDx + (y - first[1]) * baseDy) / baseLengthSq, 0, 1)
+      : 0;
+    const baseDistance = Math.hypot(x - (first[0] + baseDx * baseT), y - (first[1] + baseDy * baseT));
+    const finMix = THREE.MathUtils.smoothstep(baseDistance, 0.025, 0.18);
+    color.lerpColors(baseColor, outerColor, finMix);
+    const edgeLight = THREE.MathUtils.smoothstep(radius, 0.08, 0.95);
+    const tint = 0.94 + edgeLight * 0.12;
+    colors.push(color.r * tint, color.g * tint, color.b * tint);
+  }
+  geometry.dispose();
+  const refinedGeometry = new THREE.BufferGeometry();
+  refinedGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  refinedGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  refinedGeometry.computeVertexNormals();
+  return refinedGeometry;
 }
 
 function finRays(points: [number, number][], color: string): THREE.LineSegments {
   const positions: number[] = [];
   const [rootX = 0, rootY = 0] = points[0] ?? [0, 0];
-  for (let i = 1; i < points.length - 1; i += 1) {
-    const [x = 0, y = 0] = points[i] ?? [0, 0];
-    positions.push(rootX, rootY, 0.018, x, y, 0.018);
+  const curve = new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y)));
+  for (let i = 1; i <= 18; i += 1) {
+    const point = curve.getPoint(i / 20);
+    const dome = Math.exp(-Math.hypot(point.x, point.y) * 1.7) * 0.035;
+    positions.push(rootX, rootY, 0.045, point.x, point.y, dome + 0.018);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   return new THREE.LineSegments(geometry, shared(`fin-rays-${color}`, () => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.3 })));
 }
 
-function eye(side: number): THREE.Group {
+function finRaysAcross(points: [number, number][], color: string): THREE.LineSegments {
+  const first = points[0] ?? [0, 0];
+  const last = points[points.length - 1] ?? [0, 0];
+  const upperCurve = new THREE.SplineCurve(points.slice(1, -1).map(([x, y]) => new THREE.Vector2(x, y)));
+  const positions: number[] = [];
+  for (let index = 0; index <= 16; index += 1) {
+    const t = index / 16;
+    const rootX = THREE.MathUtils.lerp(first[0], last[0], t);
+    const rootY = THREE.MathUtils.lerp(first[1], last[1], t);
+    const edge = upperCurve.getPoint(t);
+    positions.push(rootX, rootY, 0.038, edge.x, edge.y, 0.026);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  return new THREE.LineSegments(geometry, shared(`fin-rays-across-${color}`, () => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.24 })));
+}
+
+function tailOutline(id: string, length: number, height: number): [number, number][] {
+  if (id === 'betta') {
+    return [[0, 0], [-length * 0.12, height * 0.18], [-length * 0.48, height * 0.74], [-length * 0.86, height], [-length, height * 0.86], [-length * 0.94, height * 0.45], [-length * 0.88, 0], [-length * 0.94, -height * 0.45], [-length, -height * 0.86], [-length * 0.86, -height], [-length * 0.48, -height * 0.74], [-length * 0.12, -height * 0.18]];
+  }
+  if (id === 'goldfish') {
+    return [[0, 0], [-length * 0.12, height * 0.12], [-length * 0.5, height * 0.72], [-length * 0.84, height], [-length, height * 0.78], [-length * 0.78, height * 0.2], [-length * 0.56, 0], [-length * 0.78, -height * 0.2], [-length, -height * 0.78], [-length * 0.84, -height], [-length * 0.5, -height * 0.72], [-length * 0.12, -height * 0.12]];
+  }
+  if (id === 'guppy') {
+    return [[0, 0], [-length * 0.16, height * 0.1], [-length * 0.52, height * 0.6], [-length * 0.92, height], [-length, height * 0.72], [-length * 0.9, 0], [-length, -height * 0.72], [-length * 0.92, -height], [-length * 0.52, -height * 0.6], [-length * 0.16, -height * 0.1]];
+  }
+  if (id === 'swordtail') {
+    return [[0, 0], [-length * 0.18, height * 0.12], [-length * 0.56, height * 0.7], [-length * 0.94, height * 0.9], [-length * 0.76, height * 0.12], [-length * 1.48, -height * 0.1], [-length * 0.72, -height * 0.24], [-length * 0.94, -height * 0.9], [-length * 0.56, -height * 0.7], [-length * 0.18, -height * 0.12]];
+  }
+  return [[0, 0], [-length * 0.2, height * 0.12], [-length * 0.95, height * 0.82], [-length * 0.78, height * 0.16], [-length * 0.48, 0], [-length * 0.78, -height * 0.16], [-length * 0.95, -height * 0.82], [-length * 0.2, -height * 0.12]];
+}
+
+function eye(side: number, x: number, y: number, z: number): THREE.Group {
   const group = new THREE.Group();
-  const eyeball = new THREE.Mesh(eyeGeometry, shared('eyeball', () => new THREE.MeshPhysicalMaterial({ color: '#bca876', metalness: 0.08, roughness: 0.22, clearcoat: 0.9 })));
-  eyeball.scale.set(0.108, 0.112, 0.059);
-  const pupil = new THREE.Mesh(eyeGeometry, shared('pupil', () => new THREE.MeshPhysicalMaterial({ color: '#081d1d', roughness: 0.09, clearcoat: 1 })));
-  pupil.scale.set(0.065, 0.074, 0.028);
-  pupil.position.z = side * 0.046;
-  const glint = new THREE.Mesh(eyeGeometry, shared('glint', () => new THREE.MeshBasicMaterial({ color: '#f4ffee' })));
-  glint.scale.setScalar(0.018);
-  glint.position.set(0.02, 0.029, side * 0.068);
-  group.add(eyeball, pupil, glint);
-  group.position.set(0.82, 0.16, side * 0.215);
+  const iris = new THREE.Mesh(eyeGeometry, shared('iris-ring', () => new THREE.MeshPhysicalMaterial({
+    color: '#d8c593', metalness: 0.35, roughness: 0.22, clearcoat: 0.85,
+  })));
+  iris.scale.set(0.082, 0.084, 0.048);
+  const pupil = new THREE.Mesh(eyeGeometry, shared('pupil', () => new THREE.MeshPhysicalMaterial({
+    color: '#061214', roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.05,
+  })));
+  pupil.scale.set(0.054, 0.058, 0.024);
+  pupil.position.z = side * 0.036;
+  const glint = new THREE.Mesh(eyeGeometry, shared('glint', () => new THREE.MeshBasicMaterial({ color: '#ffffff' })));
+  glint.scale.setScalar(0.015);
+  glint.position.set(0.018, 0.022, side * 0.055);
+  const glintSmall = new THREE.Mesh(eyeGeometry, shared('glint', () => new THREE.MeshBasicMaterial({ color: '#ffffff' })));
+  glintSmall.scale.setScalar(0.007);
+  glintSmall.position.set(-0.014, -0.014, side * 0.054);
+  group.add(iris, pupil, glint, glintSmall);
+  group.position.set(x, y, z);
   return group;
 }
 
 export function createLivingFish(id: string): LivingFish {
   const art = SPECIES_ART[id] ?? SPECIES_ART.guppy!;
+  const gait = swimGaits[id] ?? swimGaits.default!;
   const root = new THREE.Group();
-  const body = new THREE.Mesh(bodyGeometry(id, art), new THREE.MeshPhysicalMaterial({
-    map: textureFor(id, art), roughness: 0.46, metalness: 0.04,
-    clearcoat: 0.24, clearcoatRoughness: 0.4,
+  // The cached geometry is only a template: every fish needs private vertices
+  // because its swimming wave is deformed independently each frame.
+  const iridescence = id === 'neonTetra' || id === 'cardinalTetra' || id === 'guppy' || id === 'betta' ? 0.42 : 0.22;
+  const body = new THREE.Mesh(bodyGeometry(id, art).clone(), new THREE.MeshPhysicalMaterial({
+    map: textureFor(id, art), roughness: 0.28, metalness: 0.06,
+    clearcoat: 0.72, clearcoatRoughness: 0.22,
+    iridescence, iridescenceIOR: 1.32,
   }));
   root.add(body);
   // Fine lateral line gives the flank a recognizable biological landmark.
-  const lateralPositions: number[] = [];
-  for (let index = 0; index < 36; index += 1) {
-    const t = index / 35;
-    const x = THREE.MathUtils.lerp(-1.02, 0.83, t);
-    const profile = Math.pow(Math.sin(Math.PI * Math.pow((x + 1.4) / 2.66, 0.72)), 0.68);
-    lateralPositions.push(x, 0.025, 0.285 * Math.max(0.15, profile));
+  const { length: bodyLength, height: bodyHeight, thickness: bodyThickness } = bodyDimensions(id, art);
+  const lateralLines: THREE.BufferAttribute[] = [];
+  const lateralBases: Float32Array[] = [];
+  for (const side of [-1, 1]) {
+    const lateralPositions: number[] = [];
+    for (let index = 0; index < 24; index += 1) {
+      const t = index / 23;
+      const x = THREE.MathUtils.lerp(-bodyLength * 0.86, bodyLength * 0.82, t);
+      const longitudinal = THREE.MathUtils.clamp((x + bodyLength) / (bodyLength * 1.9), 0, 1);
+      const profile = Math.pow(Math.sin(Math.PI * Math.pow(longitudinal, 0.82)), 0.52);
+      lateralPositions.push(x, 0.015, side * bodyThickness * profile * 1.015);
+    }
+    const lateralGeometry = new THREE.BufferGeometry();
+    lateralGeometry.setAttribute('position', new THREE.Float32BufferAttribute(lateralPositions, 3));
+    const line = new THREE.Line(lateralGeometry, shared('lateral-line', () => new THREE.LineBasicMaterial({ color: '#b5c5a5', transparent: true, opacity: 0.36 })));
+    root.add(line);
+    lateralLines.push(lateralGeometry.getAttribute('position') as THREE.BufferAttribute);
+    lateralBases.push(new Float32Array(lateralPositions));
   }
-  const lateralGeometry = new THREE.BufferGeometry();
-  lateralGeometry.setAttribute('position', new THREE.Float32BufferAttribute(lateralPositions, 3));
-  const lateral = new THREE.Line(lateralGeometry, shared('lateral-line', () => new THREE.LineBasicMaterial({ color: '#476f62', transparent: true, opacity: 0.28 })));
-  root.add(lateral);
-  // Opaque fins remain visible through every swimming phase. Thin translucent
-  // fins with disabled depth writes caused disappearing tails in v0.3.0.
-  const finMaterial = shared(`fin-${art.fin}`, () => new THREE.MeshPhysicalMaterial({
-    color: art.fin, roughness: 0.5, side: THREE.DoubleSide,
+  // Keep fins opaque with sheen & iridescence so overlapping membranes stay crisp and silky.
+  const finMaterial = shared(`fin-${art.fin}-${art.accent}`, () => new THREE.MeshPhysicalMaterial({
+    color: '#ffffff', vertexColors: true, roughness: 0.3, side: THREE.DoubleSide,
     transparent: false, depthWrite: true, metalness: 0.02,
+    clearcoat: 0.68, clearcoatRoughness: 0.2,
+    sheen: 0.42, sheenColor: art.accent, sheenRoughness: 0.45,
+    iridescence: 0.24, iridescenceIOR: 1.3,
   }));
   const tail = new THREE.Group();
-  tail.position.x = art.shape === 'slender' ? -1.34 : -1.16;
-  const tailLength = id === 'goldfish' || id === 'betta' ? 0.95 : id === 'guppy' ? 0.8 : 0.66;
-  const tailHeight = id === 'goldfish' || id === 'betta' ? 0.52 : 0.44;
-  const tailPoints: [number, number][] = [[0, 0], [-tailLength, tailHeight], [-tailLength * 0.72, 0.14], [-tailLength * 0.84, 0], [-tailLength * 0.72, -0.14], [-tailLength, -tailHeight]];
-  const tailFin = new THREE.Mesh(finGeometry(tailPoints), finMaterial);
+  tail.position.x = -bodyLength + 0.08;
+  const tailLength = id === 'betta' ? 1.08 : id === 'goldfish' ? 1.02 : id === 'guppy' ? 0.92 : 0.68;
+  const tailHeight = id === 'betta' ? 0.52 : id === 'goldfish' ? 0.48 : id === 'guppy' ? 0.44 : 0.33;
+  const tailPoints = tailOutline(id, tailLength, tailHeight);
+  const tailFin = new THREE.Mesh(finGeometry(tailPoints, art.body, art.fin), finMaterial);
   tailFin.material.side = THREE.DoubleSide;
   tail.add(tailFin, finRays(tailPoints, art.body));
   root.add(tail);
 
-  const dorsalHeight = id === 'betta' || id === 'blackSkirtTetra' ? 0.64 : 0.42;
-  const dorsalPoints: [number, number][] = [[-0.85, 0], [-0.55, dorsalHeight], [0.12, dorsalHeight * 0.66], [0.58, 0]];
-  const dorsal = new THREE.Mesh(finGeometry(dorsalPoints), finMaterial);
-  dorsal.position.set(-0.08, 0.42, 0);
-  root.add(dorsal, finRays(dorsalPoints, art.body));
-  const anal = new THREE.Mesh(finGeometry([[-0.75, 0], [-0.5, -0.55], [0.15, -0.35], [0.48, 0]]), finMaterial);
-  anal.position.set(-0.15, -0.42, 0);
-  root.add(anal);
+  const dorsalHeight = id === 'betta' ? 0.64 : id === 'blackSkirtTetra' ? 0.46 : id === 'goldfish' ? 0.36 : id === 'guppy' ? 0.34 : 0.26;
+  const dorsalAnchorX = id === 'betta' || id === 'guppy' ? -0.14 : -0.08;
+  const dorsalAnchorY = bodySurfaceAt(id, art, dorsalAnchorX).top;
+  const dorsalStart = id === 'betta' ? -0.85 : -0.68;
+  const dorsalEnd = id === 'betta' ? 0.42 : 0.48;
+  const dorsalPoints: [number, number][] = [
+    [dorsalStart - dorsalAnchorX, bodySurfaceAt(id, art, dorsalStart).top - dorsalAnchorY],
+    [-0.48 - dorsalAnchorX, bodySurfaceAt(id, art, -0.48).top + dorsalHeight - dorsalAnchorY],
+    [0.12 - dorsalAnchorX, bodySurfaceAt(id, art, 0.12).top + dorsalHeight * 0.66 - dorsalAnchorY],
+    [dorsalEnd - dorsalAnchorX, bodySurfaceAt(id, art, dorsalEnd).top - dorsalAnchorY],
+  ];
+  const dorsal = new THREE.Mesh(finGeometry(dorsalPoints, art.body, art.fin), finMaterial);
+  dorsal.position.set(dorsalAnchorX, dorsalAnchorY - 0.075, 0);
+  const dorsalRays = finRaysAcross(dorsalPoints, art.body);
+  dorsalRays.position.copy(dorsal.position);
+  root.add(dorsal, dorsalRays);
+  const analHeight = id === 'betta' ? 0.56 : id === 'blackSkirtTetra' ? 0.52 : id === 'goldfish' ? 0.36 : 0.32;
+  const analAnchorX = -0.12;
+  const analAnchorY = bodySurfaceAt(id, art, analAnchorX).bottom;
+  const analPoints: [number, number][] = [
+    [-0.72 - analAnchorX, bodySurfaceAt(id, art, -0.72).bottom - analAnchorY],
+    [-0.48 - analAnchorX, bodySurfaceAt(id, art, -0.48).bottom - analHeight - analAnchorY],
+    [0.14 - analAnchorX, bodySurfaceAt(id, art, 0.14).bottom - analHeight * 0.65 - analAnchorY],
+    [0.46 - analAnchorX, bodySurfaceAt(id, art, 0.46).bottom - analAnchorY],
+  ];
+  const anal = new THREE.Mesh(finGeometry(analPoints, art.body, art.fin), finMaterial);
+  anal.position.set(analAnchorX, analAnchorY + 0.075, 0);
+  const analRays = finRaysAcross(analPoints, art.body);
+  analRays.position.copy(anal.position);
+  root.add(anal, analRays);
 
-  const pectoralFins: THREE.Group[] = [];
+  const pelvicFins: THREE.Group[] = [];
+  const pelvicBaseZ: number[] = [];
   for (const side of [-1, 1]) {
     const fin = new THREE.Group();
-    const points: [number, number][] = [[0.16, 0], [-0.35, -0.42], [-0.48, -0.18], [-0.1, 0.07]];
-    fin.add(new THREE.Mesh(finGeometry(points), finMaterial));
-    fin.position.set(0.48, -0.04, side * 0.23);
+    const rootX = 0.2;
+    const surface = bodySurfaceAt(id, art, rootX);
+    const baseZ = side * (surface.sideZ - 0.115);
+    const points: [number, number][] = [[0, 0], [-0.1, -0.2], [-0.3, -0.14], [-0.17, 0.025]];
+    fin.add(new THREE.Mesh(finGeometry(points, art.body, art.fin), finMaterial), finRays(points, art.body));
+    fin.position.set(rootX, surface.bottom + 0.07, baseZ);
+    fin.scale.z = side;
+    fin.rotation.x = side * -0.35;
+    root.add(fin);
+    pelvicFins.push(fin);
+    pelvicBaseZ.push(baseZ);
+  }
+
+  const pectoralFins: THREE.Group[] = [];
+  const pectoralBaseZ: number[] = [];
+  for (const side of [-1, 1]) {
+    const fin = new THREE.Group();
+    const rootX = 0.54;
+    const surface = bodySurfaceAt(id, art, rootX);
+    const baseZ = side * (surface.sideZ - 0.115);
+    const points: [number, number][] = [[0, 0], [-0.28, -0.24], [-0.42, -0.1], [-0.13, 0.055]];
+    fin.add(new THREE.Mesh(finGeometry(points, art.body, art.fin), finMaterial), finRays(points, art.body));
+    fin.position.set(rootX, 0.015, baseZ);
+    fin.scale.z = side;
     fin.rotation.x = side * -0.38;
     root.add(fin);
     pectoralFins.push(fin);
+    pectoralBaseZ.push(baseZ);
   }
-  [eye(-1), eye(1)].forEach((item) => root.add(item));
-  const gills: THREE.Mesh[] = [];
+  const headX = bodyLength * 0.62;
+  const headT = THREE.MathUtils.clamp((headX + bodyLength) / (bodyLength * 1.9), 0, 1);
+  const headProfile = Math.pow(Math.sin(Math.PI * Math.pow(headT, 0.82)), 0.52)
+    * (0.5 + 0.5 * THREE.MathUtils.smoothstep(headT, 0.02, 0.24))
+    * (1 - THREE.MathUtils.smoothstep(headT, 0.76, 0.99) * 0.38);
   for (const side of [-1, 1]) {
-    const gill = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.009, 6, 32, Math.PI * 0.95), shared('gill-line', () => new THREE.MeshBasicMaterial({ color: '#314d42', transparent: true, opacity: 0.28 })));
-    gill.position.set(0.6, 0.01, side * 0.235);
-    gill.rotation.z = Math.PI * 0.56;
-    root.add(gill);
-    gills.push(gill);
+    root.add(eye(side, headX, bodyHeight * headProfile * 0.25, side * bodyThickness * headProfile * 0.88));
+  }
+  const gills: THREE.Object3D[] = [];
+  for (const side of [-1, 1]) {
+    for (const layer of [0, 1]) {
+      const points: number[] = [];
+      for (let index = 0; index <= 24; index += 1) {
+        const t = index / 24;
+        const y = bodyHeight * (0.4 - t * 0.82) + layer * 0.035;
+        const x = bodyLength * (0.47 - Math.sin(t * Math.PI) * 0.1) - layer * 0.045;
+        const surface = bodySurfaceAt(id, art, x);
+        const z = side * (surface.sideZ * (1.005 + layer * 0.012));
+        points.push(x, y, z);
+      }
+      const gillGeometry = new THREE.BufferGeometry();
+      gillGeometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+      const gill = new THREE.Line(gillGeometry, shared(`gill-line-${layer}`, () => new THREE.LineBasicMaterial({
+        color: layer === 0 ? '#334945' : '#d1d9bd', transparent: true, opacity: layer === 0 ? 0.34 : 0.2,
+      })));
+      root.add(gill);
+      gills.push(gill);
+    }
   }
   const mouth = new THREE.Group();
-  const lips = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.013, 8, 24), shared('lips', () => new THREE.MeshStandardMaterial({ color: '#9c6a51', roughness: 0.7 })));
+  const lips = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.008, 8, 24), shared('lips', () => new THREE.MeshStandardMaterial({ color: '#9c6a51', roughness: 0.72 })));
   lips.rotation.y = Math.PI / 2;
-  const cavity = new THREE.Mesh(new THREE.CircleGeometry(0.058, 20), shared('mouth-cavity', () => new THREE.MeshBasicMaterial({ color: '#452a23', side: THREE.DoubleSide })));
+  const cavity = new THREE.Mesh(new THREE.CircleGeometry(0.038, 20), shared('mouth-cavity', () => new THREE.MeshBasicMaterial({ color: '#452a23', side: THREE.DoubleSide })));
   cavity.rotation.y = Math.PI / 2;
   cavity.position.x = -0.008;
   mouth.add(lips, cavity);
-  mouth.position.set(1.24, -0.045, 0);
+  mouth.position.set(bodyLength * 0.87, -0.025, 0);
   root.add(mouth);
 
+  const bodyAttr = body.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const bodyBase = new Float32Array(bodyAttr.array);
+  const bodyRear = new Float32Array(bodyAttr.count);
+  const bodyEnvelope = new Float32Array(bodyAttr.count);
+  for (let i = 0; i < bodyAttr.count; i += 1) {
+    const rear = THREE.MathUtils.clamp((1.25 - bodyBase[i * 3]!) / 2.5, 0, 1);
+    bodyRear[i] = rear;
+    bodyEnvelope[i] = 0.13 + Math.pow(rear, 1.8) * 1.35;
+  }
+
+  const tailAttr = tailFin.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const tailBase = new Float32Array(tailAttr.array);
+  const tailReach = new Float32Array(tailAttr.count);
+  for (let i = 0; i < tailAttr.count; i += 1) {
+    tailReach[i] = THREE.MathUtils.clamp(-tailBase[i * 3]! / 0.95, 0, 1);
+  }
+
+  const dorsalAttr = dorsal.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const dorsalBase = new Float32Array(dorsalAttr.array);
+  const dorsalWeights = new Float32Array(dorsalAttr.count);
+  for (let i = 0; i < dorsalAttr.count; i += 1) {
+    dorsalWeights[i] = THREE.MathUtils.clamp(dorsalBase[i * 3 + 1]! / 0.6, 0, 1);
+  }
+  const dorsalRayAttr = dorsalRays.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const dorsalRayBase = new Float32Array(dorsalRayAttr.array);
+  const dorsalRayWeights = new Float32Array(dorsalRayAttr.count);
+  for (let i = 0; i < dorsalRayAttr.count; i += 1) {
+    dorsalRayWeights[i] = THREE.MathUtils.clamp(dorsalRayBase[i * 3 + 1]! / 0.6, 0, 1);
+  }
+
+  const analAttr = anal.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const analBase = new Float32Array(analAttr.array);
+  const analWeights = new Float32Array(analAttr.count);
+  for (let i = 0; i < analAttr.count; i += 1) {
+    analWeights[i] = THREE.MathUtils.clamp(-analBase[i * 3 + 1]! / 0.55, 0, 1);
+  }
+  const analRayAttr = analRays.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const analRayBase = new Float32Array(analRayAttr.array);
+  const analRayWeights = new Float32Array(analRayAttr.count);
+  for (let i = 0; i < analRayAttr.count; i += 1) {
+    analRayWeights[i] = THREE.MathUtils.clamp(-analRayBase[i * 3 + 1]! / 0.55, 0, 1);
+  }
+
   const shape: FishShape = {
-    positions: body.geometry.getAttribute('position') as THREE.BufferAttribute,
-    base: new Float32Array((body.geometry.getAttribute('position') as THREE.BufferAttribute).array),
+    positions: bodyAttr,
+    base: bodyBase,
+    bodyRear,
+    bodyEnvelope,
     tail,
-    tailPositions: tailFin.geometry.getAttribute('position') as THREE.BufferAttribute,
-    tailBase: new Float32Array((tailFin.geometry.getAttribute('position') as THREE.BufferAttribute).array),
+    tailFin,
+    tailPositions: tailAttr,
+    tailBase,
+    tailReach,
+    lateralLines,
+    lateralBases,
     pectoralFins,
+    pectoralBaseZ,
+    pelvicFins,
+    pelvicBaseZ,
     dorsal,
+    dorsalAnchorX,
+    dorsalPositions: dorsalAttr,
+    dorsalBase,
+    dorsalWeights,
+    dorsalRayPositions: dorsalRayAttr,
+    dorsalRayBase,
+    dorsalRayWeights,
+    anal,
+    analAnchorX,
+    analPositions: analAttr,
+    analBase,
+    analWeights,
+    analRayPositions: analRayAttr,
+    analRayBase,
+    analRayWeights,
     mouth,
     gills,
     phase: Math.random() * Math.PI * 2,
     speed: 0.5,
     turning: 0,
     previousVx: 1,
+    previousVz: 0,
   };
 
   return {
     root,
+    turnRate: speciesTurnRate[id] ?? speciesTurnRate.default!,
     update(delta, fish) {
       if (delta <= 0) return;
       const dt = Math.min(delta, 0.05);
       shape.speed = THREE.MathUtils.lerp(shape.speed, fish.speed, 1 - Math.exp(-dt * 3));
-      const frequency = 1.6 + Math.min(12, shape.speed) * 0.42 + (fish.state === 'SEEK' ? 1.5 : 0);
+      const speedReference = shape.speed > 14 ? 55 : 6.2;
+      const speedFactor = THREE.MathUtils.clamp(shape.speed / speedReference, 0.15, 1.35);
+      const frequency = gait.frequency + speedFactor * gait.speedGain + (fish.state === 'SEEK' ? 0.55 : 0);
       shape.phase += dt * frequency * Math.PI * 2;
-      const amplitude = 0.045 + Math.min(10, shape.speed) * 0.006;
-      const turn = THREE.MathUtils.clamp((fish.velocity.x - shape.previousVx) * 0.025, -0.2, 0.2);
-      shape.turning = THREE.MathUtils.lerp(shape.turning, turn, 1 - Math.exp(-dt * 4));
-      shape.previousVx = fish.velocity.x;
-      for (let index = 0; index < shape.positions.count; index += 1) {
-        const offset = index * 3;
-        const x = shape.base[offset]!;
+      const currentSpeed = Math.hypot(fish.velocity.x, fish.velocity.z);
+      const previousSpeed = Math.hypot(shape.previousVx, shape.previousVz);
+      let turn = 0;
+      if (currentSpeed > 0.05 && previousSpeed > 0.05) {
+        const cross = shape.previousVx * fish.velocity.z - shape.previousVz * fish.velocity.x;
+        const dot = shape.previousVx * fish.velocity.x + shape.previousVz * fish.velocity.z;
+        const angularSpeed = -Math.atan2(cross, dot) / dt;
+        turn = THREE.MathUtils.clamp(angularSpeed / (speciesTurnRate[id] ?? speciesTurnRate.default!), -1, 1);
+      }
+      shape.turning = THREE.MathUtils.damp(shape.turning, turn, 4.5, dt);
+      const amplitude = (gait.bodyWave + speedFactor * gait.waveGain) * (1 + Math.abs(shape.turning) * 0.35);
+      const turnCurve = shape.turning * 0.28;
+      const bodyBendAt = (x: number): number => {
         const rear = THREE.MathUtils.clamp((1.25 - x) / 2.5, 0, 1);
         const envelope = 0.13 + Math.pow(rear, 1.8) * 1.35;
+        return Math.sin(shape.phase - rear * 3.7) * amplitude * envelope + turnCurve * rear * rear;
+      };
+      shape.previousVx = fish.velocity.x;
+      shape.previousVz = fish.velocity.z;
+      for (let index = 0; index < shape.positions.count; index += 1) {
+        const offset = index * 3;
+        const rear = shape.bodyRear[index]!;
+        const envelope = shape.bodyEnvelope[index]!;
         const wave = Math.sin(shape.phase - rear * 3.7);
-        shape.positions.array[offset + 2] = shape.base[offset + 2]! + wave * amplitude * envelope + shape.turning * rear * rear;
+        shape.positions.array[offset + 2] = shape.base[offset + 2]! + wave * amplitude * envelope + turnCurve * rear * rear;
         shape.positions.array[offset + 1] = shape.base[offset + 1]! + Math.sin(shape.phase * 0.5 - rear * 2) * amplitude * 0.08 * rear;
       }
       shape.positions.needsUpdate = true;
-      body.geometry.computeVertexNormals();
-      shape.tail.rotation.y = Math.sin(shape.phase - 1.2) * (0.16 + amplitude * 1.2) + shape.turning;
-      shape.tail.rotation.z = Math.sin(shape.phase * 0.43) * 0.025;
-      shape.dorsal.rotation.x = Math.sin(shape.phase * 0.55) * 0.07;
-      shape.pectoralFins.forEach((fin, index) => {
-        fin.rotation.y = Math.sin(shape.phase * 0.65 + index * Math.PI * 0.7) * 0.28;
-        fin.rotation.z = Math.sin(shape.phase * 0.65 + index * Math.PI * 0.7) * 0.14 - 0.1;
+      shape.lateralLines.forEach((line, lineIndex) => {
+        const base = shape.lateralBases[lineIndex]!;
+        for (let index = 0; index < line.count; index += 1) {
+          const offset = index * 3;
+          const x = base[offset]!;
+          line.array[offset + 2] = base[offset + 2]! + bodyBendAt(x);
+        }
+        line.needsUpdate = true;
       });
-      const mouthOpen = fish.mouthOpen > 0 ? 1 + fish.mouthOpen * 1.4 : 0.9 + Math.sin(shape.phase * 0.18) * 0.1;
+      const tailBeat = Math.sin(shape.phase - 1.2);
+      const turnPower = Math.abs(shape.turning);
+      shape.tail.position.z = bodyBendAt(shape.tail.position.x);
+      shape.tail.rotation.y = tailBeat * (gait.tailSwing + speedFactor * gait.tailGain) * (1 + turnPower * 0.65) + shape.turning * 0.22;
+      shape.tail.rotation.z = Math.sin(shape.phase * 0.43) * 0.025;
+      for (let index = 0; index < shape.tailPositions.count; index += 1) {
+        const offset = index * 3;
+        const reach = shape.tailReach[index]!;
+        shape.tailPositions.array[offset + 2] = shape.tailBase[offset + 2]! + Math.sin(shape.phase - 1.2 + reach * 0.7) * amplitude * reach * 0.34 + shape.turning * reach * 0.025;
+      }
+      shape.tailPositions.needsUpdate = true;
+      for (let index = 0; index < shape.dorsalPositions.count; index += 1) {
+        const offset = index * 3;
+        const heightRatio = shape.dorsalWeights[index]!;
+        const x = shape.dorsalBase[offset]!;
+        const rootBend = bodyBendAt(shape.dorsalAnchorX + x);
+        shape.dorsalPositions.array[offset + 2] = shape.dorsalBase[offset + 2]!
+          + rootBend
+          + Math.sin(shape.phase - 0.9 - x * 2.1) * amplitude * heightRatio * 1.15
+          + turnCurve * heightRatio * 0.25;
+      }
+      shape.dorsalPositions.needsUpdate = true;
+      for (let index = 0; index < shape.dorsalRayPositions.count; index += 1) {
+        const offset = index * 3;
+        const heightRatio = shape.dorsalRayWeights[index]!;
+        const x = shape.dorsalRayBase[offset]!;
+        const rootBend = bodyBendAt(shape.dorsalAnchorX + x);
+        shape.dorsalRayPositions.array[offset + 2] = shape.dorsalRayBase[offset + 2]!
+          + rootBend
+          + Math.sin(shape.phase - 0.9 - x * 2.1) * amplitude * heightRatio * 1.15
+          + turnCurve * heightRatio * 0.25;
+      }
+      shape.dorsalRayPositions.needsUpdate = true;
+      for (let index = 0; index < shape.analPositions.count; index += 1) {
+        const offset = index * 3;
+        const depthRatio = shape.analWeights[index]!;
+        const x = shape.analBase[offset]!;
+        const rootBend = bodyBendAt(shape.analAnchorX + x);
+        shape.analPositions.array[offset + 2] = shape.analBase[offset + 2]!
+          + rootBend
+          + Math.sin(shape.phase - 1.05 - x * 2.0) * amplitude * depthRatio * 1.1
+          + turnCurve * depthRatio * 0.22;
+      }
+      shape.analPositions.needsUpdate = true;
+      for (let index = 0; index < shape.analRayPositions.count; index += 1) {
+        const offset = index * 3;
+        const depthRatio = shape.analRayWeights[index]!;
+        const x = shape.analRayBase[offset]!;
+        const rootBend = bodyBendAt(shape.analAnchorX + x);
+        shape.analRayPositions.array[offset + 2] = shape.analRayBase[offset + 2]!
+          + rootBend
+          + Math.sin(shape.phase - 1.05 - x * 2.0) * amplitude * depthRatio * 1.1
+          + turnCurve * depthRatio * 0.22;
+      }
+      shape.analRayPositions.needsUpdate = true;
+      shape.pectoralFins.forEach((fin, index) => {
+        const side = index === 0 ? -1 : 1;
+        fin.position.z = shape.pectoralBaseZ[index]! + bodyBendAt(fin.position.x);
+        const finBeat = Math.sin(shape.phase * (gait.pectoralRate + turnPower * 0.18) + index * Math.PI * 0.7);
+        fin.rotation.y = finBeat * 0.34 - side * shape.turning * 0.1;
+        fin.rotation.z = finBeat * 0.18 - 0.1 - side * shape.turning * 0.045;
+      });
+      shape.pelvicFins.forEach((fin, index) => {
+        fin.position.z = shape.pelvicBaseZ[index]! + bodyBendAt(fin.position.x);
+        const finBeat = Math.sin(shape.phase * gait.pectoralRate + index * Math.PI);
+        fin.rotation.y = finBeat * 0.2 - shape.turning * 0.055;
+        fin.rotation.z = finBeat * 0.08;
+      });
+      root.rotation.x = THREE.MathUtils.damp(root.rotation.x, -shape.turning * 0.22, 4.2, dt);
+      const mouthOpen = fish.mouthOpen > 0 ? 1 + fish.mouthOpen * 1.9 : 0.9 + Math.sin(shape.phase * 0.18) * 0.1;
       shape.mouth.scale.set(1, mouthOpen, mouthOpen);
       shape.gills.forEach((gill) => { gill.scale.setScalar(1 + Math.sin(shape.phase * 0.35) * 0.035); });
     },
@@ -327,7 +818,9 @@ export function createLivingFish(id: string): LivingFish {
     sampleTailZ() { return shape.positions.getZ(0); },
     dispose() {
       body.material.dispose();
-      root.traverse((object) => { if (object instanceof THREE.Mesh || object instanceof THREE.LineSegments) object.geometry.dispose(); });
+      root.traverse((object) => {
+        if ((object instanceof THREE.Mesh || object instanceof THREE.LineSegments) && object.geometry !== eyeGeometry) object.geometry.dispose();
+      });
     },
   };
 }

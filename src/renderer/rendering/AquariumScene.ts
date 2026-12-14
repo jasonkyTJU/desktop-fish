@@ -17,6 +17,7 @@ export class AquariumScene {
   private fish = new Map<string, LivingFish>();
   private quality: Quality = 'high';
   private food = new Map<string, THREE.Mesh>();
+  private swallowingFood: { mesh: THREE.Mesh; fishId: string | null; progress: number }[] = [];
   private observer: ResizeObserver;
   private frame = 0;
   private documentVisibilityHandler?: () => void;
@@ -58,15 +59,17 @@ export class AquariumScene {
     this.renderer.domElement.addEventListener('webglcontextrestored', () => this.callbacks.onReady());
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 180);
-    this.camera.position.set(0, 0.25, 27);
-    this.camera.lookAt(0, 0, 0);
+    this.camera.position.set(0, 0.55, 27);
+    this.camera.lookAt(0, 0.3, 0);
     this.scene.fog = new THREE.FogExp2('#afd9ca', 0.007);
-    const hemisphere = new THREE.HemisphereLight('#f4ffe9', '#6c8c75', 2.1);
-    const sun = new THREE.DirectionalLight('#fff1ce', 1.8);
+    const hemisphere = new THREE.HemisphereLight('#f4ffe9', '#526d62', 1.25);
+    const sun = new THREE.DirectionalLight('#fff0d4', 2.25);
     sun.position.set(-10, 15, 14);
-    const fill = new THREE.DirectionalLight('#d9efeb', 1.7);
+    const fill = new THREE.DirectionalLight('#d9efeb', 0.72);
     fill.position.set(10, 2, 7);
-    this.scene.add(hemisphere, sun, fill);
+    const rim = new THREE.DirectionalLight('#9fc7df', 1.05);
+    rim.position.set(4, 5, -12);
+    this.scene.add(hemisphere, sun, fill, rim);
     this.environment = createEnvironment(this.scene);
     this.setQuality(quality);
     this.observer = new ResizeObserver(() => this.resize());
@@ -89,7 +92,6 @@ export class AquariumScene {
     this.width = visibleWidth;
     this.height = visibleHeight;
     this.simulation.resize(this.width, this.height);
-    this.environment.setSurfaceY(this.simulation.getSurfaceY() - this.height / 2);
     this.environment.setBottomY(this.simulation.getBottomY() - this.height / 2);
   };
 
@@ -111,7 +113,7 @@ export class AquariumScene {
       this.elapsed += delta;
     }
     this.syncFish(delta);
-    this.syncFood();
+    this.syncFood(delta);
     this.environment.update(this.elapsed, this.width, this.height);
     this.renderer.render(this.scene, this.camera);
     this.frameSamples += 1;
@@ -136,15 +138,23 @@ export class AquariumScene {
       model.root.position.set(
         fish.position.x - this.width / 2,
         fish.position.y - this.height / 2,
-        1.2 + (fish.position.z / this.simulation.getWorld().depth - 0.5) * 0.5,
+        1.2 + (fish.position.z / this.simulation.getWorld().depth - 0.5) * 8,
       );
-      const facing = Math.abs(fish.velocity.x) < 0.025
+      const horizontalSpeed = Math.hypot(fish.velocity.x, fish.velocity.z);
+      const facing = horizontalSpeed < 0.025
         ? model.root.rotation.y
-        : fish.velocity.x >= 0 ? THREE.MathUtils.clamp(fish.velocity.z * 0.06, -0.16, 0.16) : -Math.PI;
+        : Math.atan2(-fish.velocity.z, fish.velocity.x);
       let difference = facing - model.root.rotation.y;
       difference = Math.atan2(Math.sin(difference), Math.cos(difference));
-      model.root.rotation.y += difference * Math.min(1, delta * 5.5);
-      if (!this.paused) model.root.rotation.z = THREE.MathUtils.lerp(model.root.rotation.z, THREE.MathUtils.clamp(fish.velocity.y * 0.08, -0.16, 0.16), Math.min(1, delta * 4));
+      const maxTurn = model.turnRate * delta;
+      model.root.rotation.y += THREE.MathUtils.clamp(difference, -maxTurn, maxTurn);
+      if (!this.paused) {
+        const pitchBase = horizontalSpeed > 0.05 || Math.abs(fish.velocity.y) > 0.05
+          ? THREE.MathUtils.clamp(Math.atan2(fish.velocity.y, Math.max(horizontalSpeed, 0.35)), -0.45, 0.45)
+          : 0;
+        const eatTilt = fish.state === 'EAT' ? fish.mouthOpen * 0.14 : 0;
+        model.root.rotation.z = THREE.MathUtils.damp(model.root.rotation.z, pitchBase + eatTilt, 5, delta);
+      }
       model.update(this.paused ? 0 : delta, fish);
       const sizeFactor = Number.isFinite(fish.size) && fish.size > 0 ? THREE.MathUtils.clamp(fish.size / 15, 0.85, 1.25) : 1;
       model.setScale(sizeFactor);
@@ -154,8 +164,9 @@ export class AquariumScene {
     }
   }
 
-  private syncFood(): void {
+  private syncFood(delta: number): void {
     const activeIds = new Set<string>();
+    const depth = this.simulation.getWorld().depth;
     for (const food of this.simulation.getFood()) {
       activeIds.add(food.id);
       let mesh = this.food.get(food.id);
@@ -164,11 +175,55 @@ export class AquariumScene {
         this.food.set(food.id, mesh);
         this.scene.add(mesh);
       }
-      mesh.position.set(food.position.x - this.width / 2, food.position.y - this.height / 2 + Math.max(0, 0.8 - food.age * 2.5), 1.2 + (food.position.z / this.simulation.getWorld().depth - 0.5) * 0.5);
+      mesh.position.set(
+        food.position.x - this.width / 2,
+        food.position.y - this.height / 2 + Math.max(0, 0.8 - food.age * 2.5),
+        1.2 + (food.position.z / depth - 0.5) * 8,
+      );
       mesh.scale.setScalar(Math.max(0.05, food.opacity));
     }
+
+    const eatingFish = this.simulation.getFish().filter((item) => item.state === 'EAT');
     for (const [id, mesh] of this.food) {
-      if (!activeIds.has(id)) { this.scene.remove(mesh); this.food.delete(id); }
+      if (activeIds.has(id)) continue;
+      this.food.delete(id);
+      let closestFishId: string | null = null;
+      let closestDist = 3.0;
+      for (const eater of eatingFish) {
+        const eaterModel = this.fish.get(eater.id);
+        if (!eaterModel) continue;
+        const dist = eaterModel.root.position.distanceTo(mesh.position);
+        if (dist < closestDist) {
+          closestDist = dist;
+          closestFishId = eater.id;
+        }
+      }
+      if (closestFishId) {
+        this.swallowingFood.push({ mesh, fishId: closestFishId, progress: 0 });
+      } else {
+        this.scene.remove(mesh);
+      }
+    }
+
+    if (delta > 0 && !this.paused) {
+      const swallowDuration = 0.2;
+      for (let index = this.swallowingFood.length - 1; index >= 0; index -= 1) {
+        const item = this.swallowingFood[index]!;
+        item.progress += delta / swallowDuration;
+        const eaterModel = item.fishId ? this.fish.get(item.fishId) : undefined;
+        if (eaterModel) {
+          const mouthOffset = new THREE.Vector3(1.05 * eaterModel.root.scale.x, -0.02, 0)
+            .applyEuler(eaterModel.root.rotation)
+            .add(eaterModel.root.position);
+          item.mesh.position.lerp(mouthOffset, Math.min(1, delta * 18));
+        }
+        const scale = Math.max(0.01, 1 - item.progress);
+        item.mesh.scale.setScalar(scale);
+        if (item.progress >= 1) {
+          this.scene.remove(item.mesh);
+          this.swallowingFood.splice(index, 1);
+        }
+      }
     }
   }
 
@@ -176,7 +231,7 @@ export class AquariumScene {
   setHidden(hidden: boolean): void { this.hidden = hidden; this.lastTime = 0; this.scheduleFrame(); }
   setFpsLimit(fps: number): void { this.fpsLimit = fps; }
   setQuality(quality: Quality): void {
-    const pixelRatio = quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1;
+    const pixelRatio = quality === 'high' ? 1.5 : quality === 'medium' ? 1.25 : 1;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixelRatio));
     this.environment.setQuality(quality);
     this.quality = quality;

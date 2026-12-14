@@ -8,16 +8,16 @@ export interface SpeciesArt {
 }
 
 export const SPECIES_ART: Record<string, SpeciesArt> = {
-  goldfish: { body: '#f2a128', belly: '#ffe1a0', fin: '#ed8c32', accent: '#f7be48', pattern: 'gradient', shape: 'flowing' },
-  guppy: { body: '#92b9b6', belly: '#d5ded0', fin: '#ef7454', accent: '#2e8d8d', pattern: 'tail', shape: 'flowing' },
-  neonTetra: { body: '#dce7dc', belly: '#ef6959', fin: '#c7d8ce', accent: '#2ddbd0', pattern: 'horizontal', shape: 'slender' },
-  cardinalTetra: { body: '#c5dfd7', belly: '#ee5351', fin: '#d4e3d8', accent: '#25bac5', pattern: 'horizontal', shape: 'slender' },
-  redNoseTetra: { body: '#d3d7c9', belly: '#e9e6ce', fin: '#ddd9c6', accent: '#e45849', pattern: 'nose', shape: 'slender' },
-  zebraDanio: { body: '#d9d9ba', belly: '#efebd4', fin: '#d4ccaa', accent: '#526887', pattern: 'horizontal', shape: 'slender' },
-  tigerBarb: { body: '#e6ad4d', belly: '#efcf8a', fin: '#de7447', accent: '#384441', pattern: 'vertical', shape: 'deep' },
-  blackSkirtTetra: { body: '#a5aaa2', belly: '#d4d5c6', fin: '#454e4c', accent: '#667875', pattern: 'gradient', shape: 'deep' },
-  molly: { body: '#586c6b', belly: '#99a49a', fin: '#758c84', accent: '#d0d8c5', pattern: 'plain', shape: 'round' },
-  platy: { body: '#ee8851', belly: '#f5b06d', fin: '#e76842', accent: '#f8d49b', pattern: 'tail', shape: 'round' },
-  swordtail: { body: '#e86d43', belly: '#f4b276', fin: '#e16c3b', accent: '#8eb69b', pattern: 'gradient', shape: 'slender' },
-  betta: { body: '#357f9e', belly: '#4f91a7', fin: '#b44861', accent: '#65c3be', pattern: 'gradient', shape: 'flowing' },
+  goldfish: { body: '#f48c25', belly: '#fff2cf', fin: '#ffaf4a', accent: '#e4521b', pattern: 'gradient', shape: 'flowing' },
+  guppy: { body: '#7ba7ab', belly: '#e4ece6', fin: '#f76e52', accent: '#2cbec2', pattern: 'tail', shape: 'flowing' },
+  neonTetra: { body: '#cfdce3', belly: '#f05248', fin: '#dbe8e4', accent: '#1ee6e0', pattern: 'horizontal', shape: 'slender' },
+  cardinalTetra: { body: '#bfd6d8', belly: '#ea3f44', fin: '#e2ece8', accent: '#19c5d8', pattern: 'horizontal', shape: 'slender' },
+  redNoseTetra: { body: '#d8ddd3', belly: '#f3f1e2', fin: '#e8e4d3', accent: '#e84338', pattern: 'nose', shape: 'slender' },
+  zebraDanio: { body: '#dfd8ba', belly: '#f7f4e2', fin: '#e2dac0', accent: '#334d73', pattern: 'horizontal', shape: 'slender' },
+  tigerBarb: { body: '#eba744', belly: '#fae0a2', fin: '#e65b35', accent: '#25302d', pattern: 'vertical', shape: 'deep' },
+  blackSkirtTetra: { body: '#9fa7a4', belly: '#d9ded6', fin: '#363f40', accent: '#536264', pattern: 'gradient', shape: 'deep' },
+  molly: { body: '#374147', belly: '#899694', fin: '#5b6d6c', accent: '#cdd8cd', pattern: 'plain', shape: 'round' },
+  platy: { body: '#f27842', belly: '#fbd09c', fin: '#ec5834', accent: '#ffdfa8', pattern: 'tail', shape: 'round' },
+  swordtail: { body: '#ea5d38', belly: '#fac189', fin: '#eb6534', accent: '#7bc49d', pattern: 'gradient', shape: 'slender' },
+  betta: { body: '#246691', belly: '#3f83a8', fin: '#c43e61', accent: '#48d1d4', pattern: 'gradient', shape: 'flowing' },
 };

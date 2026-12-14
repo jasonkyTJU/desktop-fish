@@ -3,7 +3,6 @@ import * as THREE from 'three';
 export interface Environment {
   update(time: number, width: number, height: number): void;
   setQuality(quality: 'high' | 'medium' | 'low'): void;
-  setSurfaceY(y: number): void;
   setBottomY(y: number): void;
   dispose(): void;
 }
@@ -67,7 +66,7 @@ function plant(group: THREE.Group, x: number, height: number, color: string, see
       plantGroup.add(leaf);
     }
   }
-  plantGroup.position.set(x, -5.35, -3 + (seed % 6));
+  plantGroup.position.set(x, -5.35, -4.8 - (seed % 6) * 0.2);
   plantGroup.userData.swayPhase = seed * 0.7;
   group.add(plantGroup);
   return plantGroup;
@@ -142,7 +141,7 @@ export function createEnvironment(scene: THREE.Scene): Environment {
   });
 
   const rockMaterial = new THREE.MeshStandardMaterial({ color: '#8e9c88', roughness: 0.95 });
-  [[-9, -4.7, 2, 1.9], [-7.7, -5, 1.3, 1.1], [7, -4.8, 0, 1.7], [8.5, -5.1, -1, 1.1]].forEach(([x = 0, y = 0, z = 0, scale = 1], index) => {
+  [[-9, -4.7, -6.8, 1.9], [-7.7, -5, -6.4, 1.1], [7, -4.8, -7.1, 1.7], [8.5, -5.1, -6.6, 1.1]].forEach(([x = 0, y = 0, z = 0, scale = 1], index) => {
     const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(scale, 1), rockMaterial);
     rock.scale.set(1.25, 0.68, 0.9);
     rock.rotation.set(index * 0.5, index, index * 0.22);
@@ -158,14 +157,6 @@ export function createEnvironment(scene: THREE.Scene): Environment {
   );
   root.add(bubbles);
   const dummy = new THREE.Object3D();
-  const surface = new THREE.Mesh(
-    new THREE.PlaneGeometry(100, 30),
-    new THREE.MeshPhysicalMaterial({ color: '#b9f0e7', transparent: true, opacity: 0.12, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide }),
-  );
-  surface.rotation.x = Math.PI / 2;
-  surface.position.y = 5.8;
-  root.add(surface);
-
   const rays = new THREE.Group();
   for (let index = 0; index < 4; index += 1) {
     const ray = new THREE.Mesh(new THREE.PlaneGeometry(1.8 + index * 0.4, 16), new THREE.MeshBasicMaterial({ color: '#e7f7cf', transparent: true, opacity: 0.035, depthWrite: false }));
@@ -195,7 +186,6 @@ export function createEnvironment(scene: THREE.Scene): Environment {
       }
       bubbles.instanceMatrix.needsUpdate = true;
     },
-    setSurfaceY(y) { surface.position.y = y; },
     setBottomY(y) {
       sand.position.y = y;
       caustics.position.y = y + 0.04;

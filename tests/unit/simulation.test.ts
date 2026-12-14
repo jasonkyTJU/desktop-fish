@@ -254,4 +254,231 @@ describe('AquariumSimulation', () => {
     }
     assertFishAreFiniteAndContained(simulation);
   });
+
+  it('moves fish through the tank depth instead of a narrow z band', () => {
+    const simulation = new AquariumSimulation({ seed: 37, width: 28, height: 16, units: 'world' });
+    const initialDepths = new Map(simulation.getFish().map((fish) => [fish.id, fish.position.z]));
+    for (let frame = 0; frame < 60 * 24; frame += 1) simulation.update(1 / 60);
+    const fish = simulation.getFish();
+    const depthSpan = Math.max(...fish.map((item) => item.position.z)) - Math.min(...fish.map((item) => item.position.z));
+    const greatestTravel = Math.max(...fish.map((item) => Math.abs(item.position.z - initialDepths.get(item.id)!)));
+    expect(depthSpan).toBeGreaterThan(1.2);
+    expect(greatestTravel).toBeGreaterThan(0.6);
+  });
+
+  it('lets the school cruise across the water column height', () => {
+    const simulation = new AquariumSimulation({ seed: 53, width: 28, height: 16, units: 'world' });
+    const initialHeights = new Map(simulation.getFish().map((fish) => [fish.id, fish.position.y]));
+    for (let frame = 0; frame < 60 * 36; frame += 1) simulation.update(1 / 60);
+    const fish = simulation.getFish();
+    const heightSpan = Math.max(...fish.map((item) => item.position.y)) - Math.min(...fish.map((item) => item.position.y));
+    const greatestTravel = Math.max(...fish.map((item) => Math.abs(item.position.y - initialHeights.get(item.id)!)));
+    expect(heightSpan).toBeGreaterThan(5);
+    expect(greatestTravel).toBeGreaterThan(3);
+  });
+
+  it('keeps swimming fish from intersecting each other or the aquarium rocks', () => {
+    const simulation = new AquariumSimulation({ seed: 71, width: 28, height: 16, units: 'world' });
+    const world = simulation.getWorld();
+    const rockSeeds = [
+      { x: -9, y: 1.55, z: -6.8, radius: 1.9 },
+      { x: -7.7, y: 0.8, z: -6.4, radius: 1.1 },
+      { x: 7, y: 1.4, z: -7.1, radius: 1.7 },
+      { x: 8.5, y: 0.7, z: -6.6, radius: 1.1 },
+    ];
+    const consecutiveRockContact = new Map<string, number>();
+    let longestRockContact = 0;
+    for (let frame = 0; frame < 60 * 45; frame += 1) {
+      simulation.update(1 / 60);
+      const fish = simulation.getFish();
+      for (const item of fish) {
+        const scale = Math.max(0.85, Math.min(1.25, item.size / 15));
+        let nearRock = false;
+        for (const rock of rockSeeds) {
+          const center = {
+            x: world.width / 2 + rock.x,
+            y: simulation.getBottomY() + rock.y,
+            z: world.depth * (0.5 + (rock.z - 1.2) / 8),
+          };
+          const clearance = Math.hypot(
+            (item.position.x - center.x) / (rock.radius * 1.25 + scale * 1.15),
+            (item.position.y - center.y) / (rock.radius * 0.68 + scale * 0.55),
+            ((item.position.z - center.z) * 8 / world.depth) / (rock.radius * 0.9 + scale * 0.55),
+          );
+          if (clearance < 1.08) nearRock = true;
+        }
+        const contact = nearRock ? (consecutiveRockContact.get(item.id) ?? 0) + 1 : 0;
+        consecutiveRockContact.set(item.id, contact);
+        longestRockContact = Math.max(longestRockContact, contact);
+      }
+      if (frame % 30 !== 0) continue;
+      for (let i = 0; i < fish.length; i += 1) {
+        const item = fish[i]!;
+        const scale = Math.max(0.85, Math.min(1.25, item.size / 15));
+        for (const other of fish.slice(i + 1)) {
+          const otherScale = Math.max(0.85, Math.min(1.25, other.size / 15));
+          const visualDistance = Math.hypot(
+            item.position.x - other.position.x,
+            item.position.y - other.position.y,
+            (item.position.z - other.position.z) * 8 / world.depth,
+          );
+          expect(visualDistance).toBeGreaterThanOrEqual((scale + otherScale) * 1.15);
+        }
+        for (const rock of rockSeeds) {
+          const center = {
+            x: world.width / 2 + rock.x,
+            y: simulation.getBottomY() + rock.y,
+            z: world.depth * (0.5 + (rock.z - 1.2) / 8),
+          };
+          const clearance = Math.hypot(
+            (item.position.x - center.x) / (rock.radius * 1.25 + scale),
+            (item.position.y - center.y) / (rock.radius * 0.68 + scale * 0.55),
+            ((item.position.z - center.z) * 8 / world.depth) / (rock.radius * 0.9 + scale * 0.55),
+          );
+          expect(clearance).toBeGreaterThanOrEqual(1);
+        }
+      }
+    }
+    expect(longestRockContact).toBeLessThan(15);
+  });
+
+  it('does not leave a fish oscillating around one point for several seconds', () => {
+    const simulation = new AquariumSimulation({ seed: 89, width: 28, height: 16, units: 'world' });
+    const fishId = simulation.getFish()[0]!.id;
+    const initial = simulation.getFish()[0]!.position;
+    const positions: { x: number; y: number; z: number }[] = [];
+    for (let frame = 0; frame < 60 * 12; frame += 1) {
+      simulation.update(1 / 60);
+      if (frame % 15 === 0) {
+        const fish = simulation.getFish().find((item) => item.id === fishId)!;
+        positions.push({ x: fish.position.x, y: fish.position.y, z: fish.position.z * 8 / simulation.getWorld().depth });
+      }
+    }
+    let pathLength = 0;
+    for (let index = 1; index < positions.length; index += 1) {
+      pathLength += Math.hypot(positions[index]!.x - positions[index - 1]!.x, positions[index]!.y - positions[index - 1]!.y, positions[index]!.z - positions[index - 1]!.z);
+    }
+    const farthestFromStart = Math.max(...positions.map((position) => Math.hypot(position.x - initial.x, position.y - initial.y, position.z - initial.z)));
+    expect(pathLength).toBeGreaterThan(8);
+    expect(farthestFromStart).toBeGreaterThan(2.5);
+  });
+
+  it('keeps fish above the visible sand band', () => {
+    const simulation = new AquariumSimulation({ seed: 97, width: 28, height: 16, units: 'world' });
+    const world = simulation.getWorld();
+    expect(simulation.getFishFloorY(simulation.getFish()[0]!)).toBeGreaterThan(world.height * 0.43);
+    for (let frame = 0; frame < 60 * 20; frame += 1) {
+      simulation.update(1 / 60);
+      for (const fish of simulation.getFish()) {
+        expect(fish.position.y).toBeGreaterThanOrEqual(simulation.getFishFloorY(fish));
+      }
+    }
+  });
+
+  it('releases fish pinned to the aquarium edge in a narrow viewport', () => {
+    const simulation = new AquariumSimulation({ seed: 1, fishCounts: DEFAULT_FISH_COUNTS, units: 'world' });
+    simulation.resize(14, 8.12);
+    advance(simulation, 20);
+    const before = simulation.getFish();
+    advance(simulation, 5);
+    const after = simulation.getFish();
+    const movingFish = before.filter((fish) => {
+      const next = after.find((item) => item.id === fish.id)!;
+      return Math.hypot(next.position.x - fish.position.x, next.position.y - fish.position.y, next.position.z - fish.position.z) > 0.5;
+    });
+
+    expect(movingFish.length).toBeGreaterThanOrEqual(Math.ceil(before.length / 2));
+  });
+
+  it('steers smoothly along arcs without sudden speed bursts or zero-speed pivot turns', () => {
+    const simulation = new AquariumSimulation({ seed: 12, fishCounts: oneFish(), width: 28, height: 16, units: 'world' });
+    const dt = 1 / 60;
+    let previousVelocity = simulation.getFish()[0]!.velocity;
+    let maxSpeedJump = 0;
+    let maxTurnStep = 0;
+    let minSpeedDuringRun = Number.POSITIVE_INFINITY;
+    let headingTurned = 0;
+    const initialHeading = Math.atan2(previousVelocity.z, previousVelocity.x);
+
+    for (let frame = 0; frame < 60 * 20; frame += 1) {
+      simulation.update(dt);
+      const fish = simulation.getFish()[0]!;
+      const speed = Math.hypot(fish.velocity.x, fish.velocity.y, fish.velocity.z);
+      const prevSpeed = Math.hypot(previousVelocity.x, previousVelocity.y, previousVelocity.z);
+      minSpeedDuringRun = Math.min(minSpeedDuringRun, speed);
+      maxSpeedJump = Math.max(maxSpeedJump, Math.abs(speed - prevSpeed));
+
+      if (speed > 1e-4 && prevSpeed > 1e-4) {
+        const dot = Math.max(-1, Math.min(1,
+          (fish.velocity.x * previousVelocity.x + fish.velocity.y * previousVelocity.y + fish.velocity.z * previousVelocity.z)
+          / (speed * prevSpeed),
+        ));
+        maxTurnStep = Math.max(maxTurnStep, Math.acos(dot));
+      }
+      const currentHeading = Math.atan2(fish.velocity.z, fish.velocity.x);
+      const diff = Math.abs(Math.atan2(Math.sin(currentHeading - initialHeading), Math.cos(currentHeading - initialHeading)));
+      headingTurned = Math.max(headingTurned, diff);
+      previousVelocity = fish.velocity;
+    }
+
+    // Fish should turn significantly over 20s, never snap-turn in one frame, and keep forward momentum.
+    expect(headingTurned).toBeGreaterThan(Math.PI * 0.5);
+    expect(maxTurnStep).toBeLessThan(0.15);
+    expect(maxSpeedJump).toBeLessThan(0.25);
+    expect(minSpeedDuringRun).toBeGreaterThan(0.5);
+  });
+
+  it('swims upward and downward across available water depth', () => {
+    const simulation = new AquariumSimulation({ seed: 44, fishCounts: oneFish(), width: 28, height: 16, units: 'world' });
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    let hasAscended = false;
+    let hasDescended = false;
+
+    for (let frame = 0; frame < 60 * 25; frame += 1) {
+      simulation.update(1 / 60);
+      const fish = simulation.getFish()[0]!;
+      minY = Math.min(minY, fish.position.y);
+      maxY = Math.max(maxY, fish.position.y);
+      if (fish.velocity.y > 0.25) hasAscended = true;
+      if (fish.velocity.y < -0.25) hasDescended = true;
+    }
+
+    expect(hasAscended).toBe(true);
+    expect(hasDescended).toBe(true);
+    expect(maxY - minY).toBeGreaterThan(2.5);
+  });
+
+  it('requires fish to swim close to food before consuming it', () => {
+    const simulation = new AquariumSimulation({ seed: 14, fishCounts: oneFish(), width: 28, height: 16, units: 'world' });
+    const fishBefore = simulation.getFish()[0]!;
+    const farX = fishBefore.position.x < 14 ? 0.9 : 0.1;
+    simulation.feed(farX, 0.01, 1);
+    const pellet = simulation.getFood()[0]!;
+    let consumedDistance = Number.POSITIVE_INFINITY;
+
+    for (let frame = 0; frame < 60 * 25; frame += 1) {
+      simulation.update(1 / 60);
+      const currentFish = simulation.getFish()[0]!;
+      if (currentFish.state === 'EAT') {
+        consumedDistance = Math.hypot(
+          currentFish.position.x - pellet.position.x,
+          currentFish.position.y - pellet.position.y,
+          currentFish.position.z - pellet.position.z,
+        );
+        break;
+      }
+    }
+
+    expect(consumedDistance).toBeLessThan(2.2);
+  });
+
+  it('clusters fed pellets near the requested normalizedX in world units', () => {
+    const simulation = new AquariumSimulation({ seed: 21, fishCounts: oneFish(), width: 28, height: 16, units: 'world' });
+    simulation.feed(0.25, 1, 12);
+    const targetX = 0.25 * 28;
+    for (const pellet of simulation.getFood()) {
+      expect(Math.abs(pellet.position.x - targetX)).toBeLessThan(2);
+    }
+  });
 });
