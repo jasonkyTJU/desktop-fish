@@ -17,23 +17,33 @@
 - 离线运行，无账号、无分析服务、无 CDN 资源。
 - 浏览器预览和 Playwright 交互测试。
 
-## 开发与运行
+## 环境准备与本地运行
 
-环境：Node.js 22+（开发使用 Node.js 26），Ubuntu 22.04 / GNOME / X11 已实测。
+- **运行环境**：Linux（Ubuntu 22.04 / GNOME / X11 已实测），Node.js 22+（开发使用 Node.js 26），npm。
+
+### 1. 克隆项目与安装依赖
 
 ```bash
+git clone https://github.com/jasonkyTJU/desktop-fish.git
+cd desktop-fish
 npm install
-npm run dev              # 浏览器开发预览：http://127.0.0.1:5173
-npm run electron         # 编译并启动桌面版
 ```
 
-构建与测试：
+### 2. 开发与运行
 
 ```bash
-npm run verify           # TypeScript、36 项核心单元测试、生产构建
-npm run test:e2e         # 浏览器交互测试
-npm run test:electron    # 桌面 API、选鱼、喂食、保存及重启恢复
-npm run dist             # 生成 AppImage 和 .deb 到 release/
+npm run dev              # 启动浏览器开发预览：http://127.0.0.1:5173
+npm run electron         # 编译渲染层与主进程并启动 Electron 桌面窗口
+npm run electron:dev     # 热重载模式启动桌面窗口（需先运行 npm run dev）
+```
+
+### 3. 构建、测试与校验
+
+```bash
+npm run verify           # 运行 TypeScript 类型检查、36 项单元测试与生产构建
+npm run test             # 仅运行 Vitest 单元测试
+npm run test:e2e         # 运行 Playwright 浏览器交互测试
+npm run test:electron    # 验证桌面 API、选鱼、喂食、保存及重启恢复
 ```
 
 Playwright 配置使用系统 `/usr/bin/google-chrome`；其他系统请修改 `playwright.config.ts` 的 `executablePath`。已启动服务器时可用：
@@ -41,6 +51,60 @@ Playwright 配置使用系统 `/usr/bin/google-chrome`；其他系统请修改 `
 ```bash
 PLAYWRIGHT_NO_SERVER=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 npm run test:e2e
 ```
+
+## 打包、部署与安装
+
+### 1. 打包生成安装包
+
+```bash
+npm run dist             # 编译并生成 AppImage 与 .deb 安装包到 release/ 目录
+```
+
+打包完成后会在 `release/` 目录下生成：
+- `release/Desktop Fish-0.5.0.AppImage`（便携免安装版本）
+- `release/desktop-fish_0.5.0_amd64.deb`（Debian/Ubuntu 系统安装包）
+
+### 2. 安装到本机桌面（两种方式任选其一）
+
+#### 方式 A：安装为当前用户桌面应用（无需 `sudo` 权限，推荐）
+
+```bash
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/512x512/apps
+cp "release/Desktop Fish-0.5.0.AppImage" ~/.local/bin/desktop-fish
+chmod +x ~/.local/bin/desktop-fish
+cp build/icon.png ~/.local/share/icons/hicolor/512x512/apps/desktop-fish.png
+
+cat << EOF > ~/.local/share/applications/desktop-fish.desktop
+[Desktop Entry]
+Name=Desktop Fish
+Comment=A bright, interactive desktop aquarium for Linux
+Exec=$HOME/.local/bin/desktop-fish
+Icon=desktop-fish
+Terminal=false
+Type=Application
+Categories=Utility;Amusement;
+StartupWMClass=Desktop Fish
+EOF
+
+update-desktop-database ~/.local/share/applications 2>/dev/null || true
+```
+
+安装完成后，可在系统应用菜单中搜索 **Desktop Fish** 启动，或在终端直接运行 `~/.local/bin/desktop-fish`。
+
+#### 方式 B：通过 `.deb` 安装到系统（需要 `sudo` 权限）
+
+```bash
+sudo apt install ./release/desktop-fish_0.5.0_amd64.deb
+```
+
+#### 方式 C：直接运行 AppImage
+
+```bash
+chmod +x release/Desktop\ Fish-*.AppImage
+./release/Desktop\ Fish-*.AppImage
+```
+
+> **提示**：AppImage 在禁止 SUID sandbox 的 Linux 环境可能需要系统启用 unprivileged user namespaces；不建议长期使用 `--no-sandbox`。
 
 ## 使用
 
@@ -56,19 +120,6 @@ PLAYWRIGHT_NO_SERVER=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 npm run test:e2
 | 纯净观赏 | 点击右下角眼睛按钮隐藏工具栏 |
 
 鱼有有限感知范围和反应时间，不会在投食瞬间全部同步转向。同一颗粒鱼食只会被一条鱼吞食；未吃的食物约 45 秒后溶解。
-
-## 安装包
-
-```bash
-# AppImage
-chmod +x release/Desktop\ Fish-*.AppImage
-./release/Desktop\ Fish-*.AppImage
-
-# Debian/Ubuntu
-sudo apt install ./release/desktop-fish_*.deb
-```
-
-AppImage 在禁止 SUID sandbox 的 Linux 环境可能需要系统启用 unprivileged user namespaces；不建议长期使用 `--no-sandbox`。
 
 ## 配置文件
 
